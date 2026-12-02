@@ -10,8 +10,8 @@ echo "🚀 Starting to push images to Docker Hub..."
 
 # List of images with tags
 images="
-555cijaiz555/rfront:v7
-555cijaiz555/rback:v7
+555cijaiz555/rfront:v8
+555cijaiz555/rback:v8
 "
 
 # Loop through and push each image in background

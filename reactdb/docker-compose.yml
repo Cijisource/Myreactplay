@@ -3,7 +3,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: 555cijaiz555/rback:v7
+    image: 555cijaiz555/rback:v8
     ports:
       - "5000"   # expose internally, not mapped to host
     environment:
@@ -71,7 +71,7 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_API_URL=https://mansion.gnanabi.info/api
-    image: 555cijaiz555/rfront:v7
+    image: 555cijaiz555/rfront:v8
     ports:
       - "3000:3000"
     deploy:
