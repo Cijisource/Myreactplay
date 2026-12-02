@@ -37,6 +37,13 @@ interface TenantDetailTabState {
   ebRecords: any[];
 }
 
+interface TenantProofTabState {
+  loading: boolean;
+  error: string | null;
+  proofs: string[];
+  loaded: boolean;
+}
+
 interface TenantDetails {
   id: number;
   name: string;
@@ -68,6 +75,7 @@ export default function RoomManagement(): JSX.Element {
   const [tenantModalError, setTenantModalError] = useState<string | null>(null);
   const [tenantDetailTabs, setTenantDetailTabs] = useState<Record<number, 'overview' | 'rental' | 'deposit' | 'eb' | 'tenant' | 'photos'>>({});
   const [tenantDetailData, setTenantDetailData] = useState<Record<number, TenantDetailTabState>>({});
+  const [tenantProofData, setTenantProofData] = useState<Record<number, TenantProofTabState>>({});
   const [editingRoomValues, setEditingRoomValues] = useState<Record<number, { rent: string; advance: string }>>({});
   const [savingRoomDetails, setSavingRoomDetails] = useState<Record<number, boolean>>({});
   const [roomDetailError, setRoomDetailError] = useState<string | null>(null);
@@ -444,8 +452,57 @@ export default function RoomManagement(): JSX.Element {
     setSelectedReceiptImage(null);
   };
 
-  const handleTenantDetailTab = async (occupancyId: number, roomId: number, tab: 'overview' | 'rental' | 'deposit' | 'eb' | 'tenant' | 'photos') => {
+  const handleTenantDetailTab = async (occupancyId: number, tenantId: number, roomId: number, tab: 'overview' | 'rental' | 'deposit' | 'eb' | 'tenant' | 'photos') => {
     setTenantDetailTabs(prev => ({ ...prev, [occupancyId]: tab }));
+
+    if (tab === 'photos') {
+      const currentProofData = tenantProofData[occupancyId];
+      if (!currentProofData?.loaded && !currentProofData?.loading) {
+        setTenantProofData(prev => ({
+          ...prev,
+          [occupancyId]: {
+            loading: true,
+            error: null,
+            proofs: prev[occupancyId]?.proofs ?? [],
+            loaded: false
+          }
+        }));
+
+        try {
+          const response = await apiService.getTenantById(tenantId);
+          const tenantData = response.data;
+          const proofs = [
+            tenantData.proof1Url,
+            tenantData.proof2Url,
+            tenantData.proof3Url,
+            tenantData.proof4Url,
+            tenantData.proof5Url,
+            tenantData.proof6Url,
+            tenantData.proof7Url,
+            tenantData.proof8Url,
+            tenantData.proof9Url,
+            tenantData.proof10Url
+          ].filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
+
+          setTenantProofData(prev => ({
+            ...prev,
+            [occupancyId]: { loading: false, error: null, proofs, loaded: true }
+          }));
+        } catch (err) {
+          setTenantProofData(prev => ({
+            ...prev,
+            [occupancyId]: {
+              loading: false,
+              error: err instanceof Error ? err.message : 'Failed to load tenant proofs',
+              proofs: prev[occupancyId]?.proofs ?? [],
+              loaded: false
+            }
+          }));
+        }
+      }
+
+      return;
+    }
 
     if (tab === 'overview') {
       return;
@@ -512,6 +569,7 @@ export default function RoomManagement(): JSX.Element {
   const renderTenantDetailPanel = (tenant: TenantHistory, room: RoomWithHistory): JSX.Element => {
     const activeTab = tenantDetailTabs[tenant.occupancyId] || 'overview';
     const detailData = tenantDetailData[tenant.occupancyId] || { loading: false, error: null, summary: null, payments: [], ebRecords: [] };
+    const proofData = tenantProofData[tenant.occupancyId] || { loading: false, error: null, proofs: [], loaded: false };
     const tenantPhoto = tenant.tenantPhoto || selectedTenant?.photoUrl || '';
     const depositReceiptPhoto = detailData.payments.find((payment: any) => payment.screenshotUrl && Number(payment.rentReceived || 0) >= 0)?.screenshotUrl || null;
     const paymentDates = (detailData.payments || [])
@@ -555,7 +613,7 @@ export default function RoomManagement(): JSX.Element {
               key={tab}
               type="button"
               className={`tenant-detail-tab ${activeTab === tab ? 'active' : ''}`}
-              onClick={() => handleTenantDetailTab(tenant.occupancyId, room.id, tab)}
+              onClick={() => handleTenantDetailTab(tenant.occupancyId, tenant.tenantId, room.id, tab)}
             >
               {tab === 'overview' ? 'Overview' : tab === 'rental' ? 'Rental' : tab === 'deposit' ? 'Deposit' : tab === 'eb' ? 'EB' : tab === 'tenant' ? 'Tenant' : 'Photos & Proofs'}
             </button>
@@ -811,8 +869,8 @@ export default function RoomManagement(): JSX.Element {
 
         {activeTab === 'photos' && (
           <div className="tenant-detail-body">
-            {tenantPhoto ? (
-              <div className="tenant-detail-photo-gallery">
+            <div className="tenant-detail-media-stack">
+              {tenantPhoto && (
                 <div className="tenant-detail-photo-card">
                   <span>Primary photo</span>
                   <img
@@ -821,10 +879,34 @@ export default function RoomManagement(): JSX.Element {
                     className="tenant-detail-gallery-image"
                   />
                 </div>
-              </div>
-            ) : (
-              <p className="tenant-detail-empty">No photos or proof images available for this tenant in this view.</p>
-            )}
+              )}
+              {proofData.loading && <p className="tenant-detail-empty">Loading proofs...</p>}
+              {proofData.error && <p className="tenant-detail-error">{proofData.error}</p>}
+              {!proofData.loading && proofData.loaded && proofData.proofs.length > 0 && (
+                <section className="tenant-detail-proof-section" aria-label="Tenant proofs">
+                  <h4>Proofs ({proofData.proofs.length})</h4>
+                  <div className="tenant-detail-photo-gallery">
+                    {proofData.proofs.map((proofUrl, index) => (
+                      <div className="tenant-detail-photo-card" key={`${proofUrl}-${index}`}>
+                        <span>Proof {index + 1}</span>
+                        <img
+                          src={getFileUrl(proofUrl)}
+                          alt={`${tenant.tenantName || 'Tenant'} proof ${index + 1}`}
+                          className="tenant-detail-gallery-image"
+                          loading="lazy"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+              {proofData.loaded && proofData.proofs.length === 0 && !tenantPhoto && (
+                <p className="tenant-detail-empty">No photos or proof images available for this tenant in this view.</p>
+              )}
+              {proofData.loaded && proofData.proofs.length === 0 && tenantPhoto && (
+                <p className="tenant-detail-empty">No proofs are available for this tenant.</p>
+              )}
+            </div>
           </div>
         )}
 
