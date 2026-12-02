@@ -225,3 +225,200 @@ svg {
     font-size: 0.78rem;
   }
 }
+
+@media (max-width: 768px) {
+  .top-header-bar {
+    position: fixed !important;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 56px !important;
+    min-height: 56px !important;
+    padding: 8px 12px !important;
+    align-items: center;
+  }
+
+  .header-center {
+    display: none !important;
+  }
+
+  .hamburger-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    border-radius: 9px;
+    font-size: 19px;
+  }
+
+  .app-name {
+    display: inline !important;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .app-logo {
+    font-size: 19px;
+  }
+
+  .user-profile-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 4px;
+    border-radius: 9px;
+  }
+
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+
+  .header-nav {
+    position: absolute;
+    top: 56px;
+    right: 0;
+    left: 0;
+    z-index: 3;
+    width: 100%;
+    min-height: 0;
+    border-radius: 0 0 14px 14px;
+  }
+
+  .header-nav:not(.open) {
+    display: none !important;
+  }
+
+  .header-nav.open {
+    display: flex;
+    max-height: min(72vh, 620px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    background: #172554;
+    pointer-events: auto;
+  }
+
+  .nav-items-container {
+    gap: 6px;
+    padding: 12px;
+  }
+
+  .nav-group {
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .nav-group-toggle {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 750;
+  }
+
+  .nav-item {
+    min-height: 42px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+
+  .main-content,
+  .main-content.with-top-space {
+    margin-top: 56px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-header-bar {
+    height: 54px !important;
+    min-height: 54px !important;
+    padding-right: 8px !important;
+    padding-left: 8px !important;
+  }
+
+  .app-name {
+    font-size: 11px;
+  }
+
+  .header-nav {
+    top: 54px;
+  }
+
+  .main-content,
+  .main-content.with-top-space {
+    margin-top: 54px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .rental-collection-details .room-tenant-selector-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .rental-collection-details .selector-subfield,
+  .rental-collection-details .form-select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .administration-workspace .items-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0;
+  }
+
+  .administration-workspace .items-grid > .item-card {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .administration-workspace .item-header,
+  .administration-workspace .item-actions {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .administration-workspace .item-card p {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .administration-workspace .item-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .administration-workspace .item-header h4 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .administration-workspace .item-actions {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .administration-workspace .item-actions .btn {
+    flex: 1 1 30%;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 4px;
+    font-size: 11px;
+    white-space: normal;
+  }
+}

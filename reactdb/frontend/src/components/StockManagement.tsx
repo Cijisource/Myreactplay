@@ -129,8 +129,18 @@ export default function StockManagement() {
   });
 
   return (
-    <div className="management-container stock-container">
-      <h2 className="section-heading">Stock</h2>
+    <div className="management-container stock-container administration-workspace">
+      <header className="administration-header">
+        <div>
+          <span className="administration-eyebrow">ADMINISTRATION</span>
+          <h2>Stock Management</h2>
+          <p>Track inventory quantities, descriptions, and stock records.</p>
+        </div>
+        <div className="administration-header-stat">
+          <span>Stock items</span>
+          <strong>{stocks.length}</strong>
+        </div>
+      </header>
       {error && <div className="error-message">{error}</div>}
       {successMessage && <div className="success-message">{successMessage}</div>}
 

@@ -1868,8 +1868,9 @@ export default function RentalCollectionDetails() {
 
       <div className={`current-month-status-card ${isCurrentMonthSelected ? 'current-month-highlight' : ''}`}>
         <div className="current-month-header">
-          <div>
-            <h3>Occupied Rooms Rental Status - {formatMonthTitle(currentMonthYear)}</h3>
+          <div className="current-month-heading">
+            <span className="current-month-eyebrow">OCCUPIED ROOM REPORT</span>
+            <h3>Rental Status - {formatMonthTitle(currentMonthYear)}</h3>
             <p>Shows rental payment status for all occupied rooms in the selected period.</p>
           </div>
           <button

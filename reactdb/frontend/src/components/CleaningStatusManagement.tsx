@@ -386,9 +386,19 @@ export default function CleaningStatusManagement(): JSX.Element {
   return (
     <div className="management-container room-cleaning-container">
       <header className="room-cleaning-header">
-        <div>
+        <div className="room-cleaning-header-copy">
+          <span className="room-cleaning-eyebrow">HOUSEKEEPING OPERATIONS</span>
           <h1>Room Cleaning Status</h1>
-          <p>Track daily cleaning and review how long ago each room was cleaned.</p>
+          <p>Monitor room readiness, daily completion, and cleaning history.</p>
+        </div>
+        <div className="room-cleaning-header-status" aria-label="Selected cleaning date">
+          <span>Reporting date</span>
+          <strong>{new Date(`${selectedDate}T00:00:00`).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })}</strong>
         </div>
       </header>
 

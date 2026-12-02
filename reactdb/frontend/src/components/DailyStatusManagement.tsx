@@ -1362,6 +1362,25 @@ export default function DailyStatusManagement() {
     return filteredStatuses.slice(0, visibleCount);
   }, [filteredStatuses, visibleCount]);
 
+  const statusSummary = useMemo(() => {
+    const mediaCount = Object.values(mediaFiles).reduce((total, files) => total + files.length, 0);
+    const photoCount = Object.values(mediaFiles).reduce(
+      (total, files) => total + files.filter(file => file.mediaType === 'photo').length,
+      0
+    );
+    const videoCount = Object.values(mediaFiles).reduce(
+      (total, files) => total + files.filter(file => file.mediaType === 'video').length,
+      0
+    );
+    return {
+      visible: filteredStatuses.length,
+      total: statuses.length,
+      mediaCount,
+      photoCount,
+      videoCount
+    };
+  }, [filteredStatuses.length, statuses.length, mediaFiles]);
+
   // Reset visible count when filters change
   useEffect(() => {
     setVisibleCount(3);
@@ -1396,7 +1415,51 @@ export default function DailyStatusManagement() {
 
   return (
     <div className="management-container daily-status-container">
-      <h2 className="section-heading">Daily Status</h2>
+      <header className="daily-status-header">
+        <div className="daily-status-header-copy">
+          <span className="daily-status-eyebrow">OPERATIONS REPORTING</span>
+          <h2>Daily Status</h2>
+          <p>Review room operations, water levels, and supporting field evidence.</p>
+        </div>
+        <button
+          type="button"
+          className="daily-status-add-button"
+          onClick={() => {
+            setEditingStatus(null);
+            setFormData({
+              date: getLocalDateInputValue(),
+              roomStatus: '',
+              waterLevelStatus: ''
+            });
+            setCreateMediaType('photo');
+            setCreateMediaFiles([]);
+            setCreateCameraOpen(false);
+            setShowForm(true);
+          }}
+        >
+          <span aria-hidden="true">+</span>
+          Add Status
+        </button>
+      </header>
+
+      <section className="daily-status-summary" aria-label="Daily status summary">
+        <article className="daily-status-summary-card">
+          <span>Total Reports</span>
+          <strong>{statusSummary.total}</strong>
+        </article>
+        <article className="daily-status-summary-card">
+          <span>Visible Results</span>
+          <strong>{statusSummary.visible}</strong>
+        </article>
+        <article className="daily-status-summary-card">
+          <span>Photos</span>
+          <strong>{statusSummary.photoCount}</strong>
+        </article>
+        <article className="daily-status-summary-card">
+          <span>Videos</span>
+          <strong>{statusSummary.videoCount}</strong>
+        </article>
+      </section>
       <div className="toolbar">
         <input
           type="text"
@@ -1442,28 +1505,14 @@ export default function DailyStatusManagement() {
           <option value="id-desc">ID Descending</option>
           <option value="id-asc">ID Ascending</option>
         </select>
-        <button
-          className="btn btn-primary"
-          onClick={() => {
-            setEditingStatus(null);
-            setFormData({
-              date: getLocalDateInputValue(),
-              roomStatus: '',
-              waterLevelStatus: ''
-            });
-            setCreateMediaType('photo');
-            setCreateMediaFiles([]);
-            setCreateCameraOpen(false);
-            setShowForm(true);
-          }}
-        >
-          + Add Status
-        </button>
       </div>
 
       {showForm && (
         <div className="form-container">
-          <h3>{editingStatus ? 'Edit Daily Status' : 'Add New Daily Status'}</h3>
+          <div className="daily-status-form-heading">
+            <span>{editingStatus ? 'UPDATE REPORT' : 'NEW REPORT'}</span>
+            <h3>{editingStatus ? 'Edit Daily Status' : 'Add New Daily Status'}</h3>
+          </div>
           <form onSubmit={handleSubmit}>
             <input
               type="date"

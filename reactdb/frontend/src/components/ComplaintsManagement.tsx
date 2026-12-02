@@ -46,6 +46,7 @@ export const ComplaintsManagement: React.FC = () => {
   const [types, setTypes] = useState<ComplaintType[]>([]);
   const [statuses, setStatuses] = useState<ComplaintStatus[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -154,6 +155,11 @@ export const ComplaintsManagement: React.FC = () => {
 
   const openCreateModal = () => {
     resetForm();
+    const openStatus = statuses.find(status => status.status.toLowerCase() === 'open');
+    setFormData(prev => ({
+      ...prev,
+      complaintStatusId: openStatus?.id.toString() || ''
+    }));
     setShowFormModal(true);
   };
 
@@ -211,6 +217,12 @@ export const ComplaintsManagement: React.FC = () => {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.roomId || !formData.complaintTypeId || !formData.complaintStatusId || !formData.description.trim()) {
+      setError('Please complete the room, complaint type, status, and description fields.');
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       let proof1Url = formData.proof1Url;
       let proof2Url = formData.proof2Url;
@@ -299,6 +311,8 @@ export const ComplaintsManagement: React.FC = () => {
       const errorMsg = err instanceof Error ? err.message : String(err);
       setError(editingComplaintId ? `Failed to update complaint: ${errorMsg}` : `Failed to create complaint: ${errorMsg}`);
       console.error('[Form] Error:', err);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -710,211 +724,162 @@ export const ComplaintsManagement: React.FC = () => {
       </div>
 
       {showFormModal && (
-        <div className="modal-overlay" onClick={() => setShowFormModal(false)}>
+        <div className="modal-overlay" onClick={() => { if (!isSubmitting) setShowFormModal(false); }}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editingComplaintId ? 'Edit Complaint' : 'Create New Complaint'}</h3>
-              <button className="modal-close" onClick={() => setShowFormModal(false)} aria-label="Close complaint form">×</button>
+              <div className="complaint-modal-heading">
+                <span className="complaint-modal-eyebrow">{editingComplaintId ? 'COMPLAINT RECORD' : 'NEW SERVICE REQUEST'}</span>
+                <h3>{editingComplaintId ? 'Edit Complaint' : 'Create Complaint'}</h3>
+                <p>{editingComplaintId ? 'Update the complaint status and resolution details.' : 'Record the issue and add supporting evidence.'}</p>
+              </div>
+              <button
+                className="modal-close"
+                onClick={() => setShowFormModal(false)}
+                aria-label="Close complaint form"
+                disabled={isSubmitting}
+              >
+                ×
+              </button>
             </div>
             
             <form onSubmit={handleFormSubmit} className="complaint-form">
-              <div className="form-grid">
-                <SearchableDropdown
-                  label="Room"
-                  value={formData.roomId ? parseInt(formData.roomId) : null}
-                  onChange={(option) => setFormData(prev => ({ ...prev, roomId: option.id.toString() }))}
-                  options={roomOptions}
-                  placeholder="Select a room"
-                />
+              <section className="complaint-form-section">
+                <div className="complaint-section-heading">
+                  <span>1</span>
+                  <div>
+                    <h4>Complaint Details</h4>
+                    <p>Select the location and classify the issue.</p>
+                  </div>
+                </div>
+                <div className="form-grid complaint-primary-grid">
+                  <SearchableDropdown
+                    label="Room *"
+                    value={formData.roomId ? parseInt(formData.roomId) : null}
+                    onChange={(option) => setFormData(prev => ({ ...prev, roomId: option.id.toString() }))}
+                    options={roomOptions}
+                    placeholder="Select a room"
+                  />
+                  <SearchableDropdown
+                    label="Complaint Type *"
+                    value={formData.complaintTypeId ? parseInt(formData.complaintTypeId) : null}
+                    onChange={(option) => setFormData(prev => ({ ...prev, complaintTypeId: option.id.toString() }))}
+                    options={typeOptions}
+                    placeholder="Select type"
+                  />
+                  <SearchableDropdown
+                    label="Status *"
+                    value={formData.complaintStatusId ? parseInt(formData.complaintStatusId) : null}
+                    onChange={(option) => setFormData(prev => ({ ...prev, complaintStatusId: option.id.toString() }))}
+                    options={statusOptions}
+                    placeholder="Select status"
+                  />
+                </div>
 
-                <SearchableDropdown
-                  label="Complaint Type"
-                  value={formData.complaintTypeId ? parseInt(formData.complaintTypeId) : null}
-                  onChange={(option) => setFormData(prev => ({ ...prev, complaintTypeId: option.id.toString() }))}
-                  options={typeOptions}
-                  placeholder="Select type"
-                />
-
-                <SearchableDropdown
-                  label="Status"
-                  value={formData.complaintStatusId ? parseInt(formData.complaintStatusId) : null}
-                  onChange={(option) => setFormData(prev => ({ ...prev, complaintStatusId: option.id.toString() }))}
-                  options={statusOptions}
-                  placeholder="Select status"
-                />
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="description">Description *</label>
-                <textarea
-                  id="description"
-                  name="description"
-                  value={formData.description}
-                  onChange={handleFormChange}
-                  placeholder="Enter detailed complaint description"
-                  rows={4}
-                  required
-                />
-              </div>
-
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="charges">Charges ($)</label>
-                  <input
-                    type="number"
-                    id="charges"
-                    name="charges"
-                    value={formData.charges}
+                <div className="form-group full-width">
+                  <label htmlFor="description">Description <span className="required-mark">*</span></label>
+                  <textarea
+                    id="description"
+                    name="description"
+                    value={formData.description}
                     onChange={handleFormChange}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
+                    placeholder="Describe the issue, location, and any immediate concerns..."
+                    rows={4}
+                    required
                   />
+                  <span className="field-hint">Be specific so maintenance teams can take the correct action.</span>
                 </div>
+              </section>
 
-                <div className="form-group">
-                  <label htmlFor="closedDate">Closed Date</label>
-                  <input
-                    type="date"
-                    id="closedDate"
-                    name="closedDate"
-                    value={formData.closedDate}
-                    onChange={handleFormChange}
-                  />
+              {editingComplaintId && (
+                <section className="complaint-form-section">
+                  <div className="complaint-section-heading">
+                    <span>2</span>
+                    <div>
+                      <h4>Resolution & Charges</h4>
+                      <p>Record closure and billing information.</p>
+                    </div>
+                  </div>
+                  <div className="form-grid">
+                    <div className="form-group">
+                      <label htmlFor="charges">Charges ($)</label>
+                      <input type="number" id="charges" name="charges" value={formData.charges} onChange={handleFormChange} placeholder="0.00" step="0.01" min="0" />
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="closedDate">Closed Date</label>
+                      <input type="date" id="closedDate" name="closedDate" value={formData.closedDate} onChange={handleFormChange} />
+                    </div>
+                  </div>
+                  <div className="form-group full-width">
+                    <label htmlFor="chargesDetails">Charges Details</label>
+                    <textarea id="chargesDetails" name="chargesDetails" value={formData.chargesDetails} onChange={handleFormChange} placeholder="Explain any charges applied" rows={2} />
+                  </div>
+                  <div className="form-group full-width">
+                    <label htmlFor="closureComments">Closure Comments</label>
+                    <textarea id="closureComments" name="closureComments" value={formData.closureComments} onChange={handleFormChange} placeholder="Summarize the action taken and final outcome" rows={2} />
+                  </div>
+                </section>
+              )}
+
+              <section className="complaint-form-section">
+                <div className="complaint-section-heading">
+                  <span>{editingComplaintId ? '3' : '2'}</span>
+                  <div>
+                    <h4>Supporting Evidence</h4>
+                    <p>Optional — attach photos or a short video.</p>
+                  </div>
                 </div>
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="chargesDetails">Charges Details</label>
-                <textarea
-                  id="chargesDetails"
-                  name="chargesDetails"
-                  value={formData.chargesDetails}
-                  onChange={handleFormChange}
-                  placeholder="Enter details about charges"
-                  rows={2}
-                />
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="closureComments">Closure Comments</label>
-                <textarea
-                  id="closureComments"
-                  name="closureComments"
-                  value={formData.closureComments}
-                  onChange={handleFormChange}
-                  placeholder="Enter closure comments if complaint is closed"
-                  rows={2}
-                />
-              </div>
-
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="proof1">Proof 1 (Image)</label>
-                  <input
-                    type="file"
-                    id="proof1"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      console.log('proof1 input changed, file:', file);
-                      handleFileChange('proof1', file || null);
-                    }}
-                  />
-                  {selectedFiles.proof1 && (
-                    <div style={{ color: 'blue', fontSize: '12px', marginTop: '4px' }}>
-                      Selected: {selectedFiles.proof1.name}
+                <div className="complaint-upload-grid">
+                  {([
+                    ['proof1', 'proof1Url', 'Proof 1', 'Image'],
+                    ['proof2', 'proof2Url', 'Proof 2', 'Image'],
+                    ['video', 'videoUrl', 'Video', 'Video']
+                  ] as const).map(([field, urlField, label, type]) => (
+                    <div className="complaint-upload-card" key={field}>
+                      <label htmlFor={field}>{label}</label>
+                      <input
+                        type="file"
+                        id={field}
+                        accept={type === 'Image' ? 'image/*' : 'video/*'}
+                        onChange={(e) => handleFileChange(field, e.target.files?.[0] || null)}
+                      />
+                      {selectedFiles[field] ? (
+                        <div className="complaint-selected-file">
+                          {type === 'Image' && filePreview[field] ? (
+                            <img src={filePreview[field] as string} alt={`${label} preview`} />
+                          ) : type === 'Video' && filePreview[field] ? (
+                            <video src={filePreview[field] as string} controls />
+                          ) : null}
+                          <span>{selectedFiles[field]?.name}</span>
+                        </div>
+                      ) : formData[urlField] ? (
+                        <div className="complaint-selected-file existing">
+                          {type === 'Image' ? (
+                            <img src={getComplaintFileUrl(formData[urlField])} alt={label} />
+                          ) : (
+                            <video src={getComplaintFileUrl(formData[urlField])} controls />
+                          )}
+                          <span>Existing attachment</span>
+                        </div>
+                      ) : (
+                        <label className="complaint-upload-placeholder" htmlFor={field}>
+                          <span>{type === 'Image' ? 'Add image' : 'Add video'}</span>
+                          <small>Choose file</small>
+                        </label>
+                      )}
                     </div>
-                  )}
-                  {filePreview.proof1 && (
-                    <div className="file-preview" style={{ border: '2px solid green' }}>
-                      <img src={filePreview.proof1} alt="Proof 1 preview" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'green' }}>Preview loaded</p>
-                    </div>
-                  )}
-                  {formData.proof1Url && !filePreview.proof1 && (
-                    <div className="file-preview" style={{ border: '2px solid blue' }}>
-                      <img src={getComplaintFileUrl(formData.proof1Url)} alt="Proof 1" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'blue' }}>Existing file: {formData.proof1Url}</p>
-                    </div>
-                  )}
+                  ))}
                 </div>
-
-                <div className="form-group">
-                  <label htmlFor="proof2">Proof 2 (Image)</label>
-                  <input
-                    type="file"
-                    id="proof2"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      console.log('proof2 input changed, file:', file);
-                      handleFileChange('proof2', file || null);
-                    }}
-                  />
-                  {selectedFiles.proof2 && (
-                    <div style={{ color: 'blue', fontSize: '12px', marginTop: '4px' }}>
-                      Selected: {selectedFiles.proof2.name}
-                    </div>
-                  )}
-                  {filePreview.proof2 && (
-                    <div className="file-preview" style={{ border: '2px solid green' }}>
-                      <img src={filePreview.proof2} alt="Proof 2 preview" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'green' }}>Preview loaded</p>
-                    </div>
-                  )}
-                  {formData.proof2Url && !filePreview.proof2 && (
-                    <div className="file-preview" style={{ border: '2px solid blue' }}>
-                      <img src={getComplaintFileUrl(formData.proof2Url)} alt="Proof 2" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'blue' }}>Existing file: {formData.proof2Url}</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="video">Video</label>
-                  <input
-                    type="file"
-                    id="video"
-                    accept="video/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      console.log('video input changed, file:', file);
-                      handleFileChange('video', file || null);
-                    }}
-                  />
-                  {selectedFiles.video && (
-                    <div style={{ color: 'blue', fontSize: '12px', marginTop: '4px' }}>
-                      Selected: {selectedFiles.video.name}
-                    </div>
-                  )}
-                  {filePreview.video && (
-                    <div className="file-preview" style={{ border: '2px solid green' }}>
-                      <video style={{ maxWidth: '100px', maxHeight: '100px' }} controls>
-                        <source src={filePreview.video} />
-                      </video>
-                      <p style={{ fontSize: '11px', color: 'green' }}>Preview loaded</p>
-                    </div>
-                  )}
-                  {formData.videoUrl && !filePreview.video && (
-                    <div className="file-preview" style={{ border: '2px solid blue' }}>
-                      <video style={{ maxWidth: '100px', maxHeight: '100px' }} controls>
-                        <source src={getComplaintFileUrl(formData.videoUrl)} />
-                      </video>
-                      <p style={{ fontSize: '11px', color: 'blue' }}>Existing file: {formData.videoUrl}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
+              </section>
 
               <div className="form-actions">
-                <button type="submit" className="btn-submit">
-                  {editingComplaintId ? 'Update Complaint' : 'Create Complaint'}
+                <button type="submit" className="btn-submit" disabled={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : (editingComplaintId ? 'Update Complaint' : 'Create Complaint')}
                 </button>
                 <button
                   type="button"
                   className="btn-cancel"
                   onClick={() => setShowFormModal(false)}
+                  disabled={isSubmitting}
                 >
                   Cancel
                 </button>

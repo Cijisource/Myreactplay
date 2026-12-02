@@ -293,6 +293,21 @@ export default function TransactionManagement({
     }
   });
 
+  const transactionSummary = useMemo(() => {
+    const income = filteredTransactions
+      .filter(transaction => transaction.transactionType?.transactionType?.trim().toLowerCase() === 'income')
+      .reduce((total, transaction) => total + (Number(transaction.amount) || 0), 0);
+    const expenses = filteredTransactions
+      .filter(transaction => isExpenseType(transaction.transactionType?.transactionType))
+      .reduce((total, transaction) => total + (Number(transaction.amount) || 0), 0);
+    return {
+      count: filteredTransactions.length,
+      income,
+      expenses,
+      net: income - expenses
+    };
+  }, [filteredTransactions, transactions]);
+
   const getCategoryTotalBadgeClassName = (transactionType: string) => {
     const normalizedType = transactionType.trim().toLowerCase();
 
@@ -661,7 +676,34 @@ export default function TransactionManagement({
 
   return (
     <div className="management-container transactions-container">
-      <h2 className="section-heading">Transactions</h2>
+      <header className="transactions-header">
+        <div className="transactions-header-copy">
+          <span className="transactions-eyebrow">FINANCIAL OPERATIONS</span>
+          <h2>Transactions</h2>
+          <p>Record income and expenses, review balances, and monitor period performance.</p>
+        </div>
+        {!incomeOnly && (incomeOnly || activeTab === 'transactions') && (
+          <button
+            type="button"
+            className="transactions-add-button"
+            onClick={() => {
+              setEditingTransaction(null);
+              const suggestedDescription = getSuggestedDescription(formData.transactionTypeId || 0);
+              setFormData({
+                description: suggestedDescription,
+                transactionTypeId: formData.transactionTypeId || 0,
+                transactionDate: formatLocalDate(new Date()),
+                amount: 0,
+                occupancyId: ''
+              });
+              setShowForm(true);
+            }}
+          >
+            <span aria-hidden="true">+</span>
+            Add Transaction
+          </button>
+        )}
+      </header>
       {error && <div className="error-message">{error}</div>}
       {successMessage && <div className="success-message">{successMessage}</div>}
 
@@ -704,6 +746,27 @@ export default function TransactionManagement({
             Day-Wise Expenses
           </button>
         </div>
+      )}
+
+      {(incomeOnly || activeTab === 'transactions') && (
+        <section className="transactions-summary" aria-label="Transaction summary">
+          <article className="transactions-summary-card">
+            <span>Transactions</span>
+            <strong>{transactionSummary.count}</strong>
+          </article>
+          <article className="transactions-summary-card income">
+            <span>Income</span>
+            <strong>₹{formatAmount(transactionSummary.income)}</strong>
+          </article>
+          <article className="transactions-summary-card expense">
+            <span>Expenses</span>
+            <strong>₹{formatAmount(transactionSummary.expenses)}</strong>
+          </article>
+          <article className="transactions-summary-card net">
+            <span>Net Balance</span>
+            <strong>₹{formatAmount(transactionSummary.net)}</strong>
+          </article>
+        </section>
       )}
 
       {!incomeOnly && activeTab === 'yearly-expenses' && <div className="category-section expense-report-page">
@@ -1188,28 +1251,14 @@ export default function TransactionManagement({
             🏷️ Category
           </button>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => {
-            setEditingTransaction(null);
-            const suggestedDescription = getSuggestedDescription(formData.transactionTypeId || 0);
-            setFormData({
-              description: suggestedDescription,
-              transactionTypeId: formData.transactionTypeId || 0,
-              transactionDate: formatLocalDate(new Date()),
-              amount: 0,
-              occupancyId: ''
-            });
-            setShowForm(true);
-          }}
-        >
-          + Add Transaction
-        </button>
       </div>
 
       {showForm && (
         <div className="form-container">
-          <h3>{editingTransaction ? 'Edit Transaction' : 'Add New Transaction'}</h3>
+          <div className="transaction-form-heading">
+            <span>{editingTransaction ? 'UPDATE RECORD' : 'NEW RECORD'}</span>
+            <h3>{editingTransaction ? 'Edit Transaction' : 'Add New Transaction'}</h3>
+          </div>
           <form onSubmit={handleSubmit}>
             <input
               type="text"
@@ -1332,7 +1381,7 @@ export default function TransactionManagement({
             <div key={typeId} className="category-section">
               <div className="category-header">
                 <h3 className="category-title">
-                  💰 {groupedData.type}
+                  {groupedData.type}
                 </h3>
                 <div className="category-stats">
                   <span className="stat-badge">Count: {groupedData.transactions.length}</span>

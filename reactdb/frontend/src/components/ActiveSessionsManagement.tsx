@@ -116,8 +116,18 @@ export default function ActiveSessionsManagement() {
   }, []);
 
   return (
-    <div className="management-container">
-      <h2 className="section-heading">Active Sessions</h2>
+    <div className="management-container administration-workspace active-sessions-container">
+      <header className="administration-header">
+        <div>
+          <span className="administration-eyebrow">ADMINISTRATION</span>
+          <h2>Active Sessions</h2>
+          <p>Review current sign-ins and recent session activity.</p>
+        </div>
+        <div className="administration-header-stat">
+          <span>Tracked sessions</span>
+          <strong>{count}</strong>
+        </div>
+      </header>
       {error && <div className="error-message">{error}</div>}
 
       <div className="management-section">

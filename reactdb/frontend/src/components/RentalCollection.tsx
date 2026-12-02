@@ -185,29 +185,44 @@ export default function RentalCollection() {
   return (
     <div className="rental-container">
       <div className="rental-header">
-        <h1>Rental Collection Dashboard</h1>
-        <p>Monitor rental payments and identify outstanding dues</p>
+        <div className="rental-header-copy">
+          <span className="rental-eyebrow">PAYMENTS & BILLING</span>
+          <h1>Rental Collection</h1>
+          <p>Monitor collection performance and resolve outstanding tenant balances.</p>
+        </div>
+        <div className="rental-header-period" aria-label="Selected reporting period">
+          <span>Reporting period</span>
+          <strong>{new Date(`${startMonth}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            {endMonth !== startMonth && ` – ${new Date(`${endMonth}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
+          </strong>
+        </div>
       </div>
 
       {/* Date Range Filter */}
       <div className="date-filter-bar">
-        <div className="date-filter-group">
-          <label htmlFor="startDate">From</label>
-          <input
-            type="date"
-            id="startDate"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-          />
+        <div className="rental-filter-heading">
+          <span>Reporting filters</span>
+          <strong>Collection period</strong>
         </div>
-        <div className="date-filter-group">
-          <label htmlFor="endDate">To</label>
-          <input
-            type="date"
-            id="endDate"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
+        <div className="rental-filter-fields">
+          <div className="date-filter-group">
+            <label htmlFor="startDate">From</label>
+            <input
+              type="date"
+              id="startDate"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+          </div>
+          <div className="date-filter-group">
+            <label htmlFor="endDate">To</label>
+            <input
+              type="date"
+              id="endDate"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
+          </div>
         </div>
         <button
           className="reset-filter-btn"
@@ -219,25 +234,25 @@ export default function RentalCollection() {
 
       {/* Summary Cards */}
       <div className="summary-cards">
-        <div className="card">
+        <div className="card charges">
           <div className="card-content">
             <h3>Total Pro-Rata Charges</h3>
             <p className="amount">₹ {totalProRataCharges.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
           </div>
         </div>
-        <div className="card">
+        <div className="card received">
           <div className="card-content">
             <h3>Total Pro-Rata Rent Received</h3>
             <p className="amount collected">₹ {totalCollected.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
           </div>
         </div>
-        <div className="card">
+        <div className="card outstanding">
           <div className="card-content">
             <h3>Outstanding Due (Pro-Rata)</h3>
             <p className="amount unpaid">₹ {totalOutstanding.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
           </div>
         </div>
-        <div className="card">
+        <div className="card properties">
           <div className="card-content">
             <h3>Active Properties</h3>
             <p className="amount">{totalOccupancies}</p>
