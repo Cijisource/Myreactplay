@@ -174,8 +174,13 @@ export default function ServiceDetailsManagement(): JSX.Element {
       <h2 className="section-heading">Service Details</h2>
       {/* Header */}
       <div className="service-header">
+        <div className="service-header-copy">
+          <span className="service-header-eyebrow">CONNECTION MANAGEMENT</span>
+          <h3>EB Service Directory</h3>
+          <p>Maintain consumer, meter, load and service category information.</p>
+        </div>
         <button 
-          className="btn btn-primary"
+          className="btn btn-primary service-add-button"
           onClick={() => {
             if (showForm && !editingId) {
               handleCancel();
@@ -184,16 +189,19 @@ export default function ServiceDetailsManagement(): JSX.Element {
             }
           }}
         >
-          {showForm && !editingId ? 'Cancel' : '+ Add Service'}
+          <span className="service-button-icon" aria-hidden="true">
+            {showForm && !editingId ? '×' : '+'}
+          </span>
+          {showForm && !editingId ? 'Cancel' : 'Add Service'}
         </button>
       </div>
 
       {/* Error Message */}
       {error && (
         <div className="error-card">
-          <span>❌</span>
+          <span className="error-card-icon" aria-hidden="true">!</span>
           <div>
-            <strong>Error</strong>
+            <strong>Unable to save</strong>
             <p>{error}</p>
           </div>
         </div>
@@ -354,15 +362,17 @@ export default function ServiceDetailsManagement(): JSX.Element {
                         className="btn-icon edit"
                         title="Edit"
                         onClick={() => handleEdit(service)}
+                        aria-label={`Edit ${service.consumerName}`}
                       >
-                        ✏️
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
                       </button>
                       <button
                         className="btn-icon delete"
                         title="Delete"
                         onClick={() => handleDelete(service.id)}
+                        aria-label={`Delete ${service.consumerName}`}
                       >
-                        🗑️
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
                       </button>
                     </td>
                   </tr>
@@ -372,7 +382,10 @@ export default function ServiceDetailsManagement(): JSX.Element {
           </div>
         ) : (
           <div className="no-results">
-            <p>📭 No service details found</p>
+            <div className="no-results-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M3 6h18v12H3zM3 9l9 6 9-6" /></svg>
+            </div>
+            <p>No service details found</p>
             <p>{searchTerm ? 'Try adjusting your search criteria' : 'Add the first service detail to get started'}</p>
           </div>
         )}

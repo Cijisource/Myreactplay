@@ -820,17 +820,57 @@ export default function MonthlyMeterReading({ viewMode = 'readings' }: MonthlyMe
             })
             .map(([category, roomAllocations]) => {
             const title = category === 'residential' ? 'Residential' : 'Shops';
-            const icon = category === 'residential' ? '🏠' : '🏪';
+            const recordedCount = roomAllocations.filter(alloc =>
+              !!getPreviousMonthReadingDate(alloc, selectedMonth)
+            ).length;
+            const isCollapsed = collapsedCategories[category];
 
             return (
-              <div key={category} className="category-section">
-                <div className="category-header" onClick={() => toggleCategory(category)}>
-                  <span className="category-toggle-icon">{collapsedCategories[category] ? '▶' : '▼'}</span>
-                  <h2 className="category-title">{icon} {title} ({roomAllocations.length})</h2>
-                </div>
+              <section
+                key={category}
+                className={`category-section ${category} ${isCollapsed ? 'is-collapsed' : 'is-expanded'}`}
+              >
+                <button
+                  type="button"
+                  className="category-header"
+                  onClick={() => toggleCategory(category)}
+                  aria-expanded={!isCollapsed}
+                  aria-controls={`meter-category-${category}`}
+                >
+                  <span className={`category-icon category-icon-${category}`} aria-hidden="true">
+                    {category === 'residential' ? (
+                      <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M3.5 10.5 12 4l8.5 6.5" />
+                        <path d="M5.5 9.5v9h13v-9M9.5 18.5v-6h5v6" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M4 10.5h16l-1.5-5h-13l-1.5 5Z" />
+                        <path d="M5.5 10.5v8h13v-8M9 18.5v-5h6v5" />
+                        <path d="M4 10.5c0 1.4 1.1 2.5 2.5 2.5S9 11.9 9 10.5M9 10.5c0 1.4 1.1 2.5 2.5 2.5s2.5-1.1 2.5-2.5M14 10.5c0 1.4 1.1 2.5 2.5 2.5s2.5-1.1 2.5-2.5" />
+                      </svg>
+                    )}
+                  </span>
+
+                  <span className="category-heading">
+                    <h2 className="category-title">{title}</h2>
+                    <span className="category-subtitle">
+                      {recordedCount} of {roomAllocations.length} readings recorded
+                    </span>
+                  </span>
+
+                  <span className="category-progress" aria-label={`${recordedCount} of ${roomAllocations.length} readings recorded`}>
+                    {recordedCount}/{roomAllocations.length}
+                  </span>
+                  <span className="category-chevron" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none">
+                      <path d="m6.5 8 3.5 3.5L13.5 8" />
+                    </svg>
+                  </span>
+                </button>
 
                 {!collapsedCategories[category] && (
-                  <div className="meter-room-grid">
+                  <div className="meter-room-grid" id={`meter-category-${category}`}>
                     {roomAllocations.map(alloc => {
                       const isSelected = selectedAllocationId === alloc.id;
                       const previousMonthReadingDate = getPreviousMonthReadingDate(alloc, selectedMonth);
@@ -1131,7 +1171,7 @@ export default function MonthlyMeterReading({ viewMode = 'readings' }: MonthlyMe
                     })}
                   </div>
                 )}
-              </div>
+              </section>
             );
           })}
         </div>

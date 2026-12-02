@@ -86,6 +86,7 @@ export const ComplaintsManagement: React.FC = () => {
   const [filterFromDate, setFilterFromDate] = useState('');
   const [filterToDate, setFilterToDate] = useState('');
   const [previewModal, setPreviewModal] = useState<{ type: 'image' | 'video', url: string } | null>(null);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -335,7 +336,8 @@ export const ComplaintsManagement: React.FC = () => {
       const matchesSearch = 
         complaint.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
         complaint.roomNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        complaint.complaintTypeName.toLowerCase().includes(searchTerm.toLowerCase());
+        complaint.complaintTypeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        complaint.complaintStatusName.toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesRoom = !filterRoomId || complaint.roomId.toString() === filterRoomId;
       const matchesType = !filterTypeId || complaint.complaintTypeId.toString() === filterTypeId;
@@ -349,6 +351,32 @@ export const ComplaintsManagement: React.FC = () => {
              matchesFromDate && matchesToDate;
     });
   }, [complaints, searchTerm, filterRoomId, filterTypeId, filterStatusId, filterFromDate, filterToDate]);
+
+  const searchSuggestions = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return [];
+
+    const suggestions = new Map<string, { label: string; value: string; type: string }>();
+
+    const addSuggestion = (label: string, value: string, type: string) => {
+      const key = `${type}:${value}`.toLowerCase();
+      if (label.toLowerCase().includes(term) && !suggestions.has(key)) {
+        suggestions.set(key, { label, value, type });
+      }
+    };
+
+    rooms.forEach(room => addSuggestion(`Room ${room.number}`, room.number, 'Room'));
+    types.forEach(type => addSuggestion(type.type, type.type, 'Type'));
+    statuses.forEach(status => addSuggestion(status.status, status.status, 'Status'));
+    complaints.forEach(complaint => {
+      const description = complaint.description.trim();
+      if (description) {
+        addSuggestion(description, description, 'Complaint');
+      }
+    });
+
+    return Array.from(suggestions.values()).slice(0, 8);
+  }, [searchTerm, rooms, types, statuses, complaints]);
 
   const stats = useMemo(() => ({
     total: complaints.length,
@@ -373,6 +401,7 @@ export const ComplaintsManagement: React.FC = () => {
 
   const clearFilters = () => {
     setSearchTerm('');
+    setShowSearchSuggestions(false);
     setFilterRoomId('');
     setFilterTypeId('');
     setFilterStatusId('');
@@ -398,9 +427,14 @@ export const ComplaintsManagement: React.FC = () => {
       )}
 
       <div className="complaints-header">
-        <h2>Complaints Management</h2>
+        <div className="complaints-header-copy">
+          <span className="complaints-header-eyebrow">SERVICE OPERATIONS</span>
+          <h2>Complaints Management</h2>
+          <p>Track, resolve and review tenant complaints in one workspace.</p>
+        </div>
         <button className="btn-primary" onClick={openCreateModal}>
-          ➕ Create New Complaint
+          <span className="complaints-add-icon" aria-hidden="true">+</span>
+          Create Complaint
         </button>
       </div>
       <div className="complaints-stats">
@@ -433,13 +467,80 @@ export const ComplaintsManagement: React.FC = () => {
         </div>
 
         <div className="search-bar">
-          <input
-            type="text"
-            placeholder="Search by description, room, or type..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-input"
-          />
+          <div className="complaints-search-wrapper">
+            <svg className="complaints-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6" />
+              <path d="m16 16 4 4" />
+            </svg>
+            <input
+              type="search"
+              placeholder="Search by description, room, type or status..."
+              value={searchTerm}
+              onFocus={() => setShowSearchSuggestions(true)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setShowSearchSuggestions(true);
+              }}
+              onBlur={() => {
+                window.setTimeout(() => setShowSearchSuggestions(false), 120);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setShowSearchSuggestions(false);
+                if (e.key === 'Enter' && searchSuggestions.length > 0) {
+                  setSearchTerm(searchSuggestions[0].value);
+                  setShowSearchSuggestions(false);
+                }
+              }}
+              className="search-input"
+              role="combobox"
+              aria-expanded={showSearchSuggestions && searchSuggestions.length > 0}
+              aria-controls="complaints-search-suggestions"
+              autoComplete="off"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                className="complaints-search-clear"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchTerm('');
+                  setShowSearchSuggestions(false);
+                }}
+                aria-label="Clear search"
+              >
+                ×
+              </button>
+            )}
+            {showSearchSuggestions && searchSuggestions.length > 0 && (
+              <div
+                id="complaints-search-suggestions"
+                className="complaints-search-suggestions"
+                role="listbox"
+              >
+                {searchSuggestions.map((suggestion) => (
+                  <button
+                    type="button"
+                    key={`${suggestion.type}:${suggestion.value}`}
+                    className="complaints-search-suggestion"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setSearchTerm(suggestion.value);
+                      setShowSearchSuggestions(false);
+                    }}
+                    role="option"
+                  >
+                    <span className={`suggestion-icon suggestion-${suggestion.type.toLowerCase()}`} aria-hidden="true">
+                      {suggestion.type === 'Room' ? 'R' : suggestion.type === 'Type' ? 'T' : suggestion.type === 'Status' ? 'S' : 'C'}
+                    </span>
+                    <span className="suggestion-copy">
+                      <strong>{suggestion.label}</strong>
+                      <small>{suggestion.type}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="filters-grid">
@@ -532,8 +633,9 @@ export const ComplaintsManagement: React.FC = () => {
                           className="proof-link"
                           onClick={() => setPreviewModal({ type: 'image', url: complaint.proof1Url as string })}
                           title="Preview Proof 1"
+                          aria-label="Preview proof 1"
                         >
-                          📷
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         </button>
                       )}
                       {complaint.proof2Url && (
@@ -541,8 +643,9 @@ export const ComplaintsManagement: React.FC = () => {
                           className="proof-link"
                           onClick={() => setPreviewModal({ type: 'image', url: complaint.proof2Url as string })}
                           title="Preview Proof 2"
+                          aria-label="Preview proof 2"
                         >
-                          📷
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         </button>
                       )}
                       {complaint.videoUrl && (
@@ -550,8 +653,9 @@ export const ComplaintsManagement: React.FC = () => {
                           className="proof-link"
                           onClick={() => setPreviewModal({ type: 'video', url: complaint.videoUrl as string })}
                           title="Preview Video"
+                          aria-label="Preview video"
                         >
-                          🎥
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
                         </button>
                       )}
                     </div>
@@ -561,15 +665,17 @@ export const ComplaintsManagement: React.FC = () => {
                       className="btn-action btn-edit"
                       onClick={() => openEditModal(complaint)}
                       title="Edit complaint"
+                      aria-label={`Edit complaint ${complaint.id}`}
                     >
-                      ✏️
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
                     </button>
                     <button
                       className="btn-action btn-delete"
                       onClick={() => handleDelete(complaint.id)}
                       title="Delete complaint"
+                      aria-label={`Delete complaint ${complaint.id}`}
                     >
-                      🗑️
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
                     </button>
                   </td>
                 </tr>
@@ -608,7 +714,7 @@ export const ComplaintsManagement: React.FC = () => {
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editingComplaintId ? 'Edit Complaint' : 'Create New Complaint'}</h3>
-              <button className="modal-close" onClick={() => setShowFormModal(false)}>✕</button>
+              <button className="modal-close" onClick={() => setShowFormModal(false)} aria-label="Close complaint form">×</button>
             </div>
             
             <form onSubmit={handleFormSubmit} className="complaint-form">
@@ -819,23 +925,38 @@ export const ComplaintsManagement: React.FC = () => {
       )}
 
       {previewModal && (
-        <div className="modal-overlay" onClick={() => setPreviewModal(null)}>
-          <div className="modal-content preview-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{previewModal.type === 'image' ? 'Image Preview' : 'Video Preview'}</h3>
-              <button className="modal-close" onClick={() => setPreviewModal(null)}>✕</button>
+        <div className={`modal-overlay preview-overlay ${previewModal.type === 'video' ? 'video-preview-overlay' : ''}`} onClick={() => setPreviewModal(null)}>
+          <div className={`modal-content preview-modal ${previewModal.type === 'video' ? 'video-preview-modal' : ''}`} onClick={e => e.stopPropagation()}>
+            <div className="modal-header preview-modal-header">
+              <div className="preview-modal-title">
+                <span className="preview-modal-icon" aria-hidden="true">
+                  {previewModal.type === 'video' ? (
+                    <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" /><circle cx="12" cy="13" r="3.5" /></svg>
+                  )}
+                </span>
+                <div>
+                  <span className="preview-modal-eyebrow">COMPLAINT ATTACHMENT</span>
+                  <h3>{previewModal.type === 'image' ? 'Image Preview' : 'Video Preview'}</h3>
+                </div>
+              </div>
+              <button className="modal-close" onClick={() => setPreviewModal(null)} aria-label="Close preview">×</button>
             </div>
-            <div className="preview-container">
+            <div className={`preview-container ${previewModal.type === 'video' ? 'video-preview-container' : ''}`}>
               {previewModal.type === 'image' ? (
                 <img src={getComplaintFileUrl(previewModal.url)} alt="Preview" style={{ maxWidth: '100%', maxHeight: '70vh' }} />
               ) : (
-                <video style={{ maxWidth: '100%', maxHeight: '70vh' }} controls>
+                <video className="professional-video-player" controls controlsList="nodownload noplaybackrate" preload="metadata" playsInline>
                   <source src={getComplaintFileUrl(previewModal.url)} />
+                  Your browser does not support video playback.
                 </video>
               )}
             </div>
-            <div style={{ marginTop: '16px', textAlign: 'center' }}>
-              <a href={getComplaintFileUrl(previewModal.url)} download target="_blank" rel="noopener noreferrer" className="btn-primary">
+            <div className="preview-modal-footer">
+              <span className="preview-file-type">{previewModal.type === 'video' ? 'MP4 / Complaint Video' : 'Complaint Image'}</span>
+              <a href={getComplaintFileUrl(previewModal.url)} download target="_blank" rel="noopener noreferrer" className="preview-download-button">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
                 Download
               </a>
             </div>

@@ -1355,3 +1355,291 @@
     text-align: center;
   }
 }
+
+/* Professional Room Management views */
+.room-management-container {
+  padding: clamp(12px, 2.5vw, 24px);
+  background: #f8fafc;
+  min-height: auto;
+  color: #1e293b;
+}
+
+.room-management-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 20px 24px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.16);
+}
+
+.room-management-page-header h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(1.3rem, 2.4vw, 1.65rem);
+  font-weight: 750;
+}
+
+.room-management-page-header p {
+  margin: 5px 0 0;
+  color: #dbeafe;
+  font-size: 13px;
+}
+
+.room-management-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: #bfdbfe;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.room-management-total {
+  min-width: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dbeafe;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.room-management-total strong {
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.room-management-container > .room-occupancy-tabs {
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 5px;
+  overflow: visible;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.room-management-container > .room-occupancy-tabs .room-occupancy-tab {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 8px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 750;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.room-management-container > .room-occupancy-tabs .room-occupancy-tab:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.room-management-container > .room-occupancy-tabs .room-occupancy-tab.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 1px #dbeafe;
+}
+
+.room-management-container .section-header {
+  min-height: 48px;
+  padding: 10px 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+}
+
+.room-management-container .section-header h2 {
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.room-management-container .section-header .toggle-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 15px;
+}
+
+.room-management-container .stats-grid {
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+
+.room-management-container .stats-grid .stat-card {
+  min-width: 0;
+  min-height: 88px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #2563eb;
+  border-radius: 11px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.room-management-container .stats-grid .stat-card.occupied { border-left-color: #059669; }
+.room-management-container .stats-grid .stat-card.vacant { border-left-color: #d97706; }
+.room-management-container .stats-grid .stat-card.monthly-rent { border-left-color: #7c3aed; }
+
+.room-management-container .stats-grid .stat-icon {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 19px;
+}
+
+.room-management-container .stats-grid .stat-content h3 {
+  margin-bottom: 4px;
+  color: #64748b;
+  font-size: 10px;
+}
+
+.room-management-container .stats-grid .stat-value {
+  color: #1e293b;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.room-management-container .room-selector-panel,
+.room-management-container .tenant-selector-panel,
+.room-management-container .selected-room-panel {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.045);
+}
+
+.room-management-container .room-selector-panel,
+.room-management-container .tenant-selector-panel {
+  margin-bottom: 10px;
+  padding: 13px;
+}
+
+.room-management-container .room-select {
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.room-management-container .selected-room-panel {
+  gap: 13px;
+  padding: 16px;
+}
+
+.room-management-container .selected-room-header h3 {
+  font-size: 23px;
+}
+
+.room-management-container .selected-room-stat {
+  padding: 12px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.room-management-container .selected-room-stat strong {
+  font-size: 16px;
+}
+
+.room-management-container .room-edit-actions .primary-btn {
+  border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  .room-management-container {
+    padding: 10px;
+  }
+
+  .room-management-page-header {
+    padding: 15px;
+  }
+
+  .room-management-page-header p {
+    max-width: 34ch;
+    font-size: 11px;
+  }
+
+  .room-management-container > .room-occupancy-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .room-management-container > .room-occupancy-tabs .room-occupancy-tab {
+    min-width: 0;
+    padding: 8px 6px;
+    font-size: 10px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .room-management-container .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .room-management-container .selected-room-header {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .room-management-page-header {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px;
+  }
+
+  .room-management-page-header p {
+    display: none;
+  }
+
+  .room-management-total {
+    min-width: 70px;
+    padding: 8px;
+  }
+
+  .room-management-container > .room-occupancy-tabs {
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .room-management-container > .room-occupancy-tabs .room-occupancy-tab {
+    min-height: 42px;
+    font-size: 9px;
+  }
+
+  .room-management-container .selected-room-header {
+    flex-direction: column;
+  }
+
+  .room-management-container .selected-room-summary {
+    justify-content: flex-start;
+  }
+
+  .room-management-container .selected-room-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

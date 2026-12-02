@@ -5,7 +5,7 @@ import SearchableDropdown from './SearchableDropdown';
 import TenantForm from './TenantForm';
 import TenantCard from './TenantCard';
 import TenantHeader from './TenantHeader';
-import TenantSearchFilters, { SearchField, SortOption } from './TenantSearchFilters';
+import TenantSearchFilters, { SearchField, SortOption, TenantSearchSuggestion } from './TenantSearchFilters';
 import TenantFullScreenView from './TenantFullScreenView';
 import TenantPhotoGalleryModal from './TenantPhotoGalleryModal';
 import CheckoutModal from './CheckoutModal';
@@ -620,10 +620,27 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
     </div>
   );
 
+  const renderPageHeader = () => (
+    <header className="tenant-management-page-header">
+      <div>
+        <span className="tenant-management-eyebrow">PROPERTY OPERATIONS</span>
+        <h1>Tenant Management</h1>
+        <p>
+          {activeTab === 'occupancy-history'
+            ? 'Review tenant stays, room assignments and payment activity.'
+            : 'Manage tenant profiles, current occupancy and room assignments.'}
+        </p>
+      </div>
+      <span className="tenant-management-header-badge">
+        {activeTab === 'occupancy-history' ? 'Stay records' : 'Tenant directory'}
+      </span>
+    </header>
+  );
+
   if (activeTab === 'occupancy-history' && canAccessOccupancyHistory) {
     return (
       <div className="tenant-management-container">
-        <h2 className="section-heading">Tenant Management</h2>
+        {renderPageHeader()}
         {renderTabs()}
         <OccupancyLinks showHeading={false} />
       </div>
@@ -632,7 +649,7 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
 
   return (
     <div className="tenant-management-container">
-      <h2 className="section-heading">Tenant Management</h2>
+      {renderPageHeader()}
       {renderTabs()}
       {/* Header with Stats and Create Button */}
       <TenantHeader
@@ -728,10 +745,15 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
             searchQuery={searchQuery}
             searchField={searchField}
             sortBy={sortBy}
+            suggestions={searchQuery.trim() ? sortedAndFilteredTenants.slice(0, 7) : []}
             onSearchQueryChange={setSearchQuery}
             onSearchFieldChange={setSearchField}
             onSortByChange={setSortBy}
             onClearSearch={() => setSearchQuery('')}
+            onSelectSuggestion={(suggestion: TenantSearchSuggestion) => {
+              setSearchField('name');
+              setSearchQuery(suggestion.name);
+            }}
           />
 
           {/* Room Filter Section */}

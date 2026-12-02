@@ -386,7 +386,7 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
   };
 
   return (
-    <div style={{ marginTop: '0.75rem', borderTop: '1px solid #e0e0e0', paddingTop: '0.75rem' }}>
+    <div className="guest-documents-section">
       {camera && (
         <CameraCapture
           label={camera}
@@ -399,61 +399,25 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
       )}
       {selectedPreview && (
         <div
+          className="guest-document-preview-overlay"
           onClick={() => setSelectedPreview(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1200,
-            background: 'rgba(15, 23, 42, 0.8)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem'
-          }}
         >
           <div
+            className="guest-document-preview-modal"
             onClick={(event) => event.stopPropagation()}
-            style={{
-              position: 'relative',
-              maxWidth: '92vw',
-              maxHeight: '82vh',
-              borderRadius: 12,
-              background: '#fff',
-              padding: '0.75rem',
-              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)'
-            }}
           >
             <button
               type="button"
+              className="guest-document-preview-close"
               onClick={() => setSelectedPreview(null)}
-              style={{
-                position: 'absolute',
-                top: 8,
-                right: 8,
-                border: 'none',
-                background: 'rgba(15, 23, 42, 0.75)',
-                color: '#fff',
-                borderRadius: '999px',
-                width: 30,
-                height: 30,
-                cursor: 'pointer',
-                fontSize: 18,
-                lineHeight: 1
-              }}
+              aria-label="Close document preview"
             >
               ×
             </button>
             <img
               src={selectedPreview}
               alt="Guest document preview"
-              style={{
-                display: 'block',
-                maxWidth: '90vw',
-                maxHeight: '78vh',
-                objectFit: 'contain',
-                borderRadius: 8,
-                background: '#f8fafc'
-              }}
+              className="guest-document-preview-image"
               onError={(event) => {
                 event.currentTarget.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
                   '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"><rect width="500" height="400" fill="#f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="24" fill="#64748b" font-family="Arial">Image unavailable</text></svg>'
@@ -463,8 +427,20 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
           </div>
         </div>
       )}
-      <strong>Documents</strong>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(78px, 1fr))', gap: '0.6rem', marginTop: '0.5rem' }}>
+      <div className="guest-documents-header">
+        <div className="guest-documents-heading">
+          <span className="guest-documents-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" /><path d="M14 3.75v4h4M8.5 13h7M8.5 16.5h7" /></svg>
+          </span>
+          <div>
+            <h4>Guest documents</h4>
+            <p>View existing files or add new photos securely.</p>
+          </div>
+        </div>
+        <span className="guest-documents-count">{previewFiles.length} saved</span>
+      </div>
+      {previewFiles.length > 0 ? (
+      <div className="guest-document-preview-grid">
         {previewFiles.map((slot) => {
           const previewUrl = guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined;
           if (!previewUrl) return null;
@@ -475,34 +451,26 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
               key={slot.key}
               type="button"
               onClick={() => setSelectedPreview(resolvedPreviewUrl)}
-              style={{
-                background: isProofSlot ? '#fff7ed' : '#eff6ff',
-                border: isProofSlot ? '1px solid #f59e0b' : '1px solid #60a5fa',
-                borderRadius: 8,
-                padding: 5,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 4,
-                minWidth: 0,
-                width: '100%'
-              }}
+              className={`guest-document-preview-card${isProofSlot ? ' proof' : ''}`}
+              aria-label={`Preview ${slot.label}`}
             >
               <img
                 src={resolvedPreviewUrl}
                 alt={slot.label}
                 loading="lazy"
                 decoding="async"
-                style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 6, border: isProofSlot ? '1px solid #f59e0b' : '1px solid #60a5fa', background: '#fff' }}
+                className="guest-document-thumbnail"
                 onError={(e) => { (e.target as HTMLImageElement).src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="9" fill="#64748b" font-family="Arial">Image</text></svg>'); }}
               />
-              <div style={{ fontSize: '0.66rem', textAlign: 'center', color: isProofSlot ? '#b45309' : '#1d4ed8', fontWeight: 700, lineHeight: 1.2 }}>{slot.label}</div>
+              <span className="guest-document-label">{slot.label}</span>
             </button>
           );
         })}
       </div>
-      <div style={{ marginTop: '0.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '0.45rem 0.5rem' }}>
+      ) : (
+        <p className="guest-documents-empty">No documents uploaded yet. Add a photo below to keep guest records complete.</p>
+      )}
+      <div className="guest-document-upload-grid">
         {guestCheckinFileSlots.map((slot) => {
           const existingUrl = guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined;
           const selected = selectedFiles[slot.key] ?? null;
@@ -510,64 +478,55 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
           return (
             <div
               key={slot.key}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem',
-                padding: '0.35rem 0.4rem',
-                border: isProofSlot ? '1px solid #f59e0b' : '1px solid #60a5fa',
-                borderRadius: 8,
-                background: isProofSlot ? '#fff7ed' : '#eff6ff'
-              }}
+              className={`guest-document-upload-card${isProofSlot ? ' proof' : ''}${existingUrl ? ' has-existing-file' : ''}`}
             >
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: isProofSlot ? '#b45309' : '#1d4ed8' }}>
+              <label className="guest-document-upload-label">
                 {existingUrl ? `Replace ${slot.label}` : `Upload ${slot.label}`}
               </label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+              <div className="guest-document-upload-controls">
                 <input
                   type="file"
                   accept="image/*"
-                  style={{ fontSize: '0.75rem', maxWidth: '100%' }}
+                  className="guest-document-file-input"
+                  aria-label={`${existingUrl ? 'Replace' : 'Upload'} ${slot.label}`}
                   onChange={(e) => updateSelectedFile(slot.key, e.target.files?.[0] ?? null)}
                 />
                 <button
                   type="button"
-                  className="btn btn-sm btn-secondary"
+                  className="guest-document-camera-button"
                   onClick={() => setCamera(slot.key)}
                 >
-                  Camera
+                  <span aria-hidden="true">⌖</span> Camera
                 </button>
               </div>
-              {selected && <span style={{ fontSize: '0.72rem', color: '#555', overflowWrap: 'anywhere' }}>{selected.name}</span>}
+              {selected && <span className="guest-document-selected-file">{selected.name}</span>}
             </div>
           );
         })}
         {hasFiles && (
           <>
             <button
-              className="btn btn-sm btn-primary"
-              style={{ marginTop: '0.25rem', alignSelf: 'flex-start' }}
+              type="button"
+              className="guest-document-upload-button"
               disabled={uploading}
               onClick={() => {
                 onUpload(guest, selectedFiles);
                 setSelectedFiles({});
               }}
             >
-              {uploading ? 'Uploading...' : 'Upload Files'}
+              {uploading ? 'Uploading documents…' : `Upload ${Object.values(selectedFiles).filter(Boolean).length} ${Object.values(selectedFiles).filter(Boolean).length === 1 ? 'file' : 'files'}`}
             </button>
             {uploading && (
-              <div style={{ marginTop: '0.5rem', width: '100%', maxWidth: 280 }}>
-                <div style={{ height: 8, background: '#e5e7eb', borderRadius: 999, overflow: 'hidden' }}>
+              <div className="guest-document-upload-progress">
+                <div className="guest-document-progress-track">
                   <div
+                    className="guest-document-progress-fill"
                     style={{
                       width: `${Math.max(0, Math.min(100, uploadProgress))}%`,
-                      height: '100%',
-                      background: '#0ea5e9',
-                      transition: 'width 0.2s ease'
                     }}
                   />
                 </div>
-                <div style={{ marginTop: 4, fontSize: '0.8rem', color: '#334155' }}>
+                <div className="guest-document-progress-label">
                   Uploading {Math.max(0, Math.min(100, uploadProgress))}%
                 </div>
               </div>
@@ -1974,15 +1933,36 @@ export default function GuestCheckinManagement() {
                 <div className={`item-card guest-checkin-card${isCollapsed ? ' is-collapsed' : ''}${isCheckedOut ? ' checked-out' : ''}`}>
                   <div className="item-header">
                     <div className="guest-card-title-block">
-                      <h4>{guest.guestName}</h4>
+                      <div className="guest-card-person">
+                        <span className="guest-card-avatar" aria-hidden="true">
+                          {guest.guestName
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((namePart) => namePart[0])
+                            .join('')
+                            .toUpperCase()}
+                        </span>
+                        <div className="guest-card-name-block">
+                          <h4>{guest.guestName}</h4>
+                          <span className={`guest-card-status ${isCheckedOut ? 'checked-out' : 'active'}`}>
+                            <span className="guest-status-dot" aria-hidden="true" />
+                            {isCheckedOut ? 'Checked Out' : 'Currently Active'}
+                          </span>
+                        </div>
+                      </div>
                       <div className="guest-card-summary">
-                        <span>{guest.phoneNumber || 'No phone number'}</span>
-                        <span style={{ fontWeight: 900, color: '#0f172a', background: '#fef3c7', borderRadius: 6, padding: '0.1rem 0.35rem' }}>
+                        <span className="guest-summary-phone">
+                          <span aria-hidden="true">☎</span>
+                          {guest.phoneNumber || 'No phone number'}
+                        </span>
+                        <span className="guest-summary-room">
+                          <span aria-hidden="true">⌂</span>
                           {guest.visitingRoomNo ? `Room ${guest.visitingRoomNo}` : 'No room assigned'}
                         </span>
-                        <span>{isCheckedOut ? 'Checked out' : 'Active'}</span>
-                        <span style={{ fontWeight: 600, color: '#1e3a8a' }}>
-                          Check-In: {new Date(guest.checkInTime).toLocaleString()}
+                        <span className="guest-summary-checkin">
+                          <span aria-hidden="true">◷</span>
+                          Check-in: {new Date(guest.checkInTime).toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -2033,7 +2013,9 @@ export default function GuestCheckinManagement() {
                           title="Delete guest"
                           aria-label="Delete guest"
                         >
-                          🗑
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
+                          </svg>
                         </button>
                       )}
                       <button
@@ -2043,7 +2025,9 @@ export default function GuestCheckinManagement() {
                         aria-expanded={!isCollapsed}
                         title={isCollapsed ? 'Expand' : 'Collapse'}
                       >
-                        {isCollapsed ? '▶' : '▼'}
+                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="m6.5 8 3.5 3.5L13.5 8" />
+                        </svg>
                       </button>
                     </div>
                   </div>
