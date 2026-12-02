@@ -313,8 +313,13 @@ export default function EBServicePaymentsManagement(): JSX.Element {
       <h2 className="section-heading">EB Payments</h2>
       {/* Header */}
       <div className="eb-header">
+        <div className="eb-header-copy">
+          <span className="eb-header-eyebrow">BILLING MANAGEMENT</span>
+          <h3>EB Service Payments</h3>
+          <p>Manage electricity bills, consumption units and payment records.</p>
+        </div>
         <button 
-          className="btn btn-primary"
+          className="btn btn-primary eb-add-button"
           onClick={() => {
             if (showForm && !editingId) {
               handleCancel();
@@ -323,16 +328,19 @@ export default function EBServicePaymentsManagement(): JSX.Element {
             }
           }}
         >
-          {showForm && !editingId ? 'Cancel' : '+ Add Payment'}
+          <span className="eb-button-icon" aria-hidden="true">
+            {showForm && !editingId ? '×' : '+'}
+          </span>
+          {showForm && !editingId ? 'Cancel' : 'Add Payment'}
         </button>
       </div>
 
       {/* Error Message */}
       {error && (
         <div className="error-card">
-          <span>❌</span>
+          <span className="error-card-icon" aria-hidden="true">!</span>
           <div>
-            <strong>Error</strong>
+            <strong>Unable to save</strong>
             <p>{error}</p>
           </div>
         </div>
@@ -340,20 +348,28 @@ export default function EBServicePaymentsManagement(): JSX.Element {
 
       {/* Statistics Cards */}
       <div className="section-header">
-        <h2>Statistics</h2>
+        <div>
+          <span className="section-header-eyebrow">OVERVIEW</span>
+          <h2>Payment Summary</h2>
+        </div>
         <button 
           className={`toggle-btn ${showStatsGrid ? 'expanded' : 'collapsed'}`}
           onClick={() => setShowStatsGrid(!showStatsGrid)}
           aria-expanded={showStatsGrid}
+          aria-label={showStatsGrid ? 'Collapse payment summary' : 'Expand payment summary'}
         >
-          {showStatsGrid ? '▼' : '▶'}
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="m6.5 8 3.5 3.5L13.5 8" />
+          </svg>
         </button>
       </div>
       
       <div className={`collapsible-content ${showStatsGrid ? 'open' : 'closed'}`}>
         <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon">📊</div>
+          <div className="stat-icon stat-icon-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></svg>
+          </div>
           <div className="stat-content">
             <h3>Total Payments</h3>
             <p className="stat-value">{stats.totalPayments}</p>
@@ -361,7 +377,9 @@ export default function EBServicePaymentsManagement(): JSX.Element {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon">💰</div>
+          <div className="stat-icon stat-icon-green" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5c-.8-.7-1.9-1-3.2-1-1.8 0-3.1.8-3.1 2.1 0 3.4 6.2 1.4 6.2 4.8 0 1.3-1.3 2.1-3.4 2.1-1.4 0-2.7-.4-3.6-1.2M12 5v14" /></svg>
+          </div>
           <div className="stat-content">
             <h3>Total Amount</h3>
             <p className="stat-value">{formatCurrency(stats.totalAmount)}</p>
@@ -369,7 +387,9 @@ export default function EBServicePaymentsManagement(): JSX.Element {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon">📈</div>
+          <div className="stat-icon stat-icon-violet" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 17l5-5 4 4 7-9M15 7h5v5" /></svg>
+          </div>
           <div className="stat-content">
             <h3>Average Amount</h3>
             <p className="stat-value">{formatCurrency(stats.avgAmount)}</p>
@@ -377,7 +397,9 @@ export default function EBServicePaymentsManagement(): JSX.Element {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon">⚡</div>
+          <div className="stat-icon stat-icon-amber" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M13.5 2 5 13h6l-.5 9 8.5-12h-6l.5-8Z" /></svg>
+          </div>
           <div className="stat-content">
             <h3>Max Amount</h3>
             <p className="stat-value">{formatCurrency(stats.maxAmount)}</p>
@@ -547,15 +569,17 @@ export default function EBServicePaymentsManagement(): JSX.Element {
                         className="btn-icon edit"
                         title="Edit"
                         onClick={() => handleEdit(payment)}
+                        aria-label={`Edit payment for ${payment.serviceName}`}
                       >
-                        ✏️
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
                       </button>
                       <button
                         className="btn-icon delete"
                         title="Delete"
                         onClick={() => handleDelete(payment.id)}
+                        aria-label={`Delete payment for ${payment.serviceName}`}
                       >
-                        🗑️
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
                       </button>
                     </td>
                   </tr>
@@ -565,7 +589,10 @@ export default function EBServicePaymentsManagement(): JSX.Element {
           </div>
         ) : (
           <div className="no-results">
-            <p>📭 No EB service payments found</p>
+            <div className="no-results-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M3 6h18v12H3zM3 9l9 6 9-6" /></svg>
+            </div>
+            <p>No EB service payments found</p>
             <p>{searchTerm ? 'Try adjusting your search criteria' : 'Add the first payment record to get started'}</p>
           </div>
         )}

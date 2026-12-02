@@ -171,6 +171,16 @@ interface GuestCheckIn {
   photo10Url?: string;
 }
 
+interface GuestHistoryEntry {
+  id: number;
+  guestName: string;
+  phoneNumber?: string;
+  visitingRoomNo?: string;
+  purpose?: string;
+  depositAmount?: number;
+  checkInTime: string;
+}
+
 interface Room {
   id: number;
   number: string;
@@ -193,6 +203,7 @@ interface GuestAutocompleteInputProps {
   suggestions: GuestAutocompleteSuggestion[];
   onChange: (value: string) => void;
   onSelect: (suggestion: GuestAutocompleteSuggestion) => void;
+  inputClassName?: string;
   inputMode?: 'text' | 'numeric' | 'tel' | 'search' | 'email' | 'url' | 'decimal' | 'none';
   maxLength?: number;
   required?: boolean;
@@ -205,6 +216,7 @@ function GuestAutocompleteInput({
   suggestions,
   onChange,
   onSelect,
+  inputClassName,
   inputMode,
   maxLength,
   required = false
@@ -246,7 +258,7 @@ function GuestAutocompleteInput({
       <input
         id={id}
         type="text"
-        className="guest-checkin-autocomplete-input"
+        className={`guest-checkin-autocomplete-input${inputClassName ? ` ${inputClassName}` : ''}`}
         value={value}
         placeholder={placeholder}
         inputMode={inputMode}
@@ -310,7 +322,18 @@ function GuestAutocompleteInput({
 
 const guestCheckinStatusesCacheKey = 'guest-checkin-management:statuses';
 const guestCheckinRoomsCacheKey = 'guest-checkin-management:rooms';
+const guestCheckinHistoryCacheKey = 'guest-checkin-management:history';
 const guestCheckinEntriesCachePrefix = 'guest-checkin-management:entries';
+
+const mergeGuestHistory = (
+  ...entries: Array<GuestHistoryEntry[]>
+): GuestHistoryEntry[] => {
+  const uniqueGuests = new Map<number, GuestHistoryEntry>();
+  entries.flat().forEach((guest) => uniqueGuests.set(guest.id, guest));
+  return Array.from(uniqueGuests.values()).sort(
+    (left, right) => new Date(right.checkInTime).getTime() - new Date(left.checkInTime).getTime()
+  );
+};
 
 const getDateInputValue = (date: Date): string => {
   const year = date.getFullYear();
@@ -386,7 +409,7 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
   };
 
   return (
-    <div style={{ marginTop: '0.75rem', borderTop: '1px solid #e0e0e0', paddingTop: '0.75rem' }}>
+    <div className="guest-documents-section">
       {camera && (
         <CameraCapture
           label={camera}
@@ -399,61 +422,25 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
       )}
       {selectedPreview && (
         <div
+          className="guest-document-preview-overlay"
           onClick={() => setSelectedPreview(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1200,
-            background: 'rgba(15, 23, 42, 0.8)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem'
-          }}
         >
           <div
+            className="guest-document-preview-modal"
             onClick={(event) => event.stopPropagation()}
-            style={{
-              position: 'relative',
-              maxWidth: '92vw',
-              maxHeight: '82vh',
-              borderRadius: 12,
-              background: '#fff',
-              padding: '0.75rem',
-              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)'
-            }}
           >
             <button
               type="button"
+              className="guest-document-preview-close"
               onClick={() => setSelectedPreview(null)}
-              style={{
-                position: 'absolute',
-                top: 8,
-                right: 8,
-                border: 'none',
-                background: 'rgba(15, 23, 42, 0.75)',
-                color: '#fff',
-                borderRadius: '999px',
-                width: 30,
-                height: 30,
-                cursor: 'pointer',
-                fontSize: 18,
-                lineHeight: 1
-              }}
+              aria-label="Close document preview"
             >
               ×
             </button>
             <img
               src={selectedPreview}
               alt="Guest document preview"
-              style={{
-                display: 'block',
-                maxWidth: '90vw',
-                maxHeight: '78vh',
-                objectFit: 'contain',
-                borderRadius: 8,
-                background: '#f8fafc'
-              }}
+              className="guest-document-preview-image"
               onError={(event) => {
                 event.currentTarget.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
                   '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"><rect width="500" height="400" fill="#f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="24" fill="#64748b" font-family="Arial">Image unavailable</text></svg>'
@@ -463,8 +450,20 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
           </div>
         </div>
       )}
-      <strong>Documents</strong>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(78px, 1fr))', gap: '0.6rem', marginTop: '0.5rem' }}>
+      <div className="guest-documents-header">
+        <div className="guest-documents-heading">
+          <span className="guest-documents-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" /><path d="M14 3.75v4h4M8.5 13h7M8.5 16.5h7" /></svg>
+          </span>
+          <div>
+            <h4>Guest documents</h4>
+            <p>View existing files or add new photos securely.</p>
+          </div>
+        </div>
+        <span className="guest-documents-count">{previewFiles.length} saved</span>
+      </div>
+      {previewFiles.length > 0 ? (
+      <div className="guest-document-preview-grid">
         {previewFiles.map((slot) => {
           const previewUrl = guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined;
           if (!previewUrl) return null;
@@ -475,34 +474,26 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
               key={slot.key}
               type="button"
               onClick={() => setSelectedPreview(resolvedPreviewUrl)}
-              style={{
-                background: isProofSlot ? '#fff7ed' : '#eff6ff',
-                border: isProofSlot ? '1px solid #f59e0b' : '1px solid #60a5fa',
-                borderRadius: 8,
-                padding: 5,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 4,
-                minWidth: 0,
-                width: '100%'
-              }}
+              className={`guest-document-preview-card${isProofSlot ? ' proof' : ''}`}
+              aria-label={`Preview ${slot.label}`}
             >
               <img
                 src={resolvedPreviewUrl}
                 alt={slot.label}
                 loading="lazy"
                 decoding="async"
-                style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 6, border: isProofSlot ? '1px solid #f59e0b' : '1px solid #60a5fa', background: '#fff' }}
+                className="guest-document-thumbnail"
                 onError={(e) => { (e.target as HTMLImageElement).src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="9" fill="#64748b" font-family="Arial">Image</text></svg>'); }}
               />
-              <div style={{ fontSize: '0.66rem', textAlign: 'center', color: isProofSlot ? '#b45309' : '#1d4ed8', fontWeight: 700, lineHeight: 1.2 }}>{slot.label}</div>
+              <span className="guest-document-label">{slot.label}</span>
             </button>
           );
         })}
       </div>
-      <div style={{ marginTop: '0.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '0.45rem 0.5rem' }}>
+      ) : (
+        <p className="guest-documents-empty">No documents uploaded yet. Add a photo below to keep guest records complete.</p>
+      )}
+      <div className="guest-document-upload-grid">
         {guestCheckinFileSlots.map((slot) => {
           const existingUrl = guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined;
           const selected = selectedFiles[slot.key] ?? null;
@@ -510,64 +501,55 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
           return (
             <div
               key={slot.key}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem',
-                padding: '0.35rem 0.4rem',
-                border: isProofSlot ? '1px solid #f59e0b' : '1px solid #60a5fa',
-                borderRadius: 8,
-                background: isProofSlot ? '#fff7ed' : '#eff6ff'
-              }}
+              className={`guest-document-upload-card${isProofSlot ? ' proof' : ''}${existingUrl ? ' has-existing-file' : ''}`}
             >
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: isProofSlot ? '#b45309' : '#1d4ed8' }}>
+              <label className="guest-document-upload-label">
                 {existingUrl ? `Replace ${slot.label}` : `Upload ${slot.label}`}
               </label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+              <div className="guest-document-upload-controls">
                 <input
                   type="file"
                   accept="image/*"
-                  style={{ fontSize: '0.75rem', maxWidth: '100%' }}
+                  className="guest-document-file-input"
+                  aria-label={`${existingUrl ? 'Replace' : 'Upload'} ${slot.label}`}
                   onChange={(e) => updateSelectedFile(slot.key, e.target.files?.[0] ?? null)}
                 />
                 <button
                   type="button"
-                  className="btn btn-sm btn-secondary"
+                  className="guest-document-camera-button"
                   onClick={() => setCamera(slot.key)}
                 >
-                  Camera
+                  <span aria-hidden="true">⌖</span> Camera
                 </button>
               </div>
-              {selected && <span style={{ fontSize: '0.72rem', color: '#555', overflowWrap: 'anywhere' }}>{selected.name}</span>}
+              {selected && <span className="guest-document-selected-file">{selected.name}</span>}
             </div>
           );
         })}
         {hasFiles && (
           <>
             <button
-              className="btn btn-sm btn-primary"
-              style={{ marginTop: '0.25rem', alignSelf: 'flex-start' }}
+              type="button"
+              className="guest-document-upload-button"
               disabled={uploading}
               onClick={() => {
                 onUpload(guest, selectedFiles);
                 setSelectedFiles({});
               }}
             >
-              {uploading ? 'Uploading...' : 'Upload Files'}
+              {uploading ? 'Uploading documents…' : `Upload ${Object.values(selectedFiles).filter(Boolean).length} ${Object.values(selectedFiles).filter(Boolean).length === 1 ? 'file' : 'files'}`}
             </button>
             {uploading && (
-              <div style={{ marginTop: '0.5rem', width: '100%', maxWidth: 280 }}>
-                <div style={{ height: 8, background: '#e5e7eb', borderRadius: 999, overflow: 'hidden' }}>
+              <div className="guest-document-upload-progress">
+                <div className="guest-document-progress-track">
                   <div
+                    className="guest-document-progress-fill"
                     style={{
                       width: `${Math.max(0, Math.min(100, uploadProgress))}%`,
-                      height: '100%',
-                      background: '#0ea5e9',
-                      transition: 'width 0.2s ease'
                     }}
                   />
                 </div>
-                <div style={{ marginTop: 4, fontSize: '0.8rem', color: '#334155' }}>
+                <div className="guest-document-progress-label">
                   Uploading {Math.max(0, Math.min(100, uploadProgress))}%
                 </div>
               </div>
@@ -582,7 +564,6 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
 export default function GuestCheckinManagement() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('admin');
-  const guestPhoneFilterListId = 'guest-checkin-phone-filter-options';
 
   const getFirstDayOfMonthForDate = (value: Date): string => {
     const date = new Date(value.getFullYear(), value.getMonth(), 1);
@@ -598,8 +579,10 @@ export default function GuestCheckinManagement() {
   const [guestCheckins, setGuestCheckins] = useState<GuestCheckIn[]>(() =>
     readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate)) || []
   );
-  const [previousGuestHistory, setPreviousGuestHistory] = useState<GuestCheckIn[]>(() =>
-    readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate)) || []
+  const [previousGuestHistory, setPreviousGuestHistory] = useState<GuestHistoryEntry[]>(() =>
+    readGuestCheckinCache<GuestHistoryEntry[]>(guestCheckinHistoryCacheKey)
+      || readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate))
+      || []
   );
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -607,6 +590,11 @@ export default function GuestCheckinManagement() {
   const [success, setSuccess] = useState<string | null>(null);
   const [checkoutDates, setCheckoutDates] = useState<Record<number, string>>({});
   const [phoneFilter, setPhoneFilter] = useState('');
+  const [guestSearchResults, setGuestSearchResults] = useState<{
+    query: string;
+    guests: GuestCheckIn[];
+  } | null>(null);
+  const [guestSearchLoading, setGuestSearchLoading] = useState(false);
   const [collapsedGuestIds, setCollapsedGuestIds] = useState<Record<number, boolean>>({});
   const [guestCardTabs, setGuestCardTabs] = useState<Record<number, 'overview' | 'documents'>>({});
   const [phoneValidationTriggered, setPhoneValidationTriggered] = useState(false);
@@ -770,11 +758,7 @@ export default function GuestCheckinManagement() {
   }, [guestCheckins]);
 
   const guestHistorySource = useMemo(() => {
-    const uniqueGuests = new Map<number, GuestCheckIn>();
-    [...previousGuestHistory, ...guestCheckins].forEach((guest) => uniqueGuests.set(guest.id, guest));
-    return Array.from(uniqueGuests.values()).sort(
-      (left, right) => new Date(right.checkInTime).getTime() - new Date(left.checkInTime).getTime()
-    );
+    return mergeGuestHistory(previousGuestHistory, guestCheckins);
   }, [previousGuestHistory, guestCheckins]);
 
   const guestSearchOptions = useMemo(() => {
@@ -794,6 +778,11 @@ export default function GuestCheckinManagement() {
       const purpose = guest.purpose?.trim();
       if (purpose && !seen.has(`purpose:${purpose.toLowerCase()}`)) {
         seen.set(`purpose:${purpose.toLowerCase()}`, purpose);
+      }
+
+      const roomNumber = guest.visitingRoomNo?.trim();
+      if (roomNumber && !seen.has(`room:${roomNumber.toLowerCase()}`)) {
+        seen.set(`room:${roomNumber.toLowerCase()}`, roomNumber);
       }
     });
 
@@ -843,7 +832,7 @@ export default function GuestCheckinManagement() {
           ? (guest.guestName || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ') === normalizedName
           : normalizePhoneDigits(guest.phoneNumber || '') === normalizedPhone
       );
-      const uniqueMatches = new Map<string, GuestCheckIn>();
+      const uniqueMatches = new Map<string, GuestHistoryEntry>();
       matches.forEach((guest) => {
         const phoneNumber = normalizePhoneDigits(guest.phoneNumber || '');
         const guestName = (guest.guestName || '').trim().toLocaleLowerCase();
@@ -893,18 +882,10 @@ export default function GuestCheckinManagement() {
       return guestCheckins;
     }
 
-    const normalizedFilter = normalizePhoneDigits(trimmedFilter);
-
-    return guestCheckins.filter((guest) => {
-      const guestName = (guest.guestName || '').toLowerCase();
-      const purpose = (guest.purpose || '').toLowerCase();
-      const phone = normalizePhoneDigits(guest.phoneNumber || '');
-
-      return guestName.includes(trimmedFilter)
-        || purpose.includes(trimmedFilter)
-        || (normalizedFilter && phone.includes(normalizedFilter));
-    });
-  }, [guestCheckins, phoneFilter]);
+    return guestSearchResults?.query.toLowerCase() === trimmedFilter
+      ? guestSearchResults.guests
+      : [];
+  }, [guestCheckins, guestSearchResults, phoneFilter]);
 
   const activeGuestCheckins = useMemo(
     () => filteredGuestCheckins.filter((guest) => !guest.checkOutTime),
@@ -958,10 +939,7 @@ export default function GuestCheckinManagement() {
       writeGuestCheckinCache(getGuestCheckinCacheKey('daily', selectedDate), rows);
 
       setPreviousGuestHistory((previous) => {
-        const merged = new Map<number, GuestCheckIn>();
-        previous.forEach((guest) => merged.set(guest.id, guest));
-        rows.forEach((guest) => merged.set(guest.id, guest));
-        return Array.from(merged.values()).sort((a, b) => b.id - a.id);
+        return mergeGuestHistory(previous, rows);
       });
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load guest check-ins'));
@@ -1043,7 +1021,7 @@ export default function GuestCheckinManagement() {
         (a, b) => new Date(b.checkInTime).getTime() - new Date(a.checkInTime).getTime()
       );
       setGuestCheckins(merged);
-      setPreviousGuestHistory(merged);
+      setPreviousGuestHistory((previous) => mergeGuestHistory(previous, merged));
       writeGuestCheckinCache(getGuestCheckinCacheKey('monthly', selectedDate), merged);
     } catch (err) {
       setError(getErrorMessage(err, `Failed to load ${mode} consolidated guest check-ins`));
@@ -1056,6 +1034,65 @@ export default function GuestCheckinManagement() {
     fetchStatuses();
     fetchRooms();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchGuestHistory = async () => {
+      try {
+        const response = await apiService.getGuestCheckinHistory();
+        const rows: GuestHistoryEntry[] = Array.isArray(response.data) ? response.data : [];
+        if (cancelled) return;
+
+        setPreviousGuestHistory((previous) => mergeGuestHistory(previous, rows));
+        writeGuestCheckinCache(guestCheckinHistoryCacheKey, rows);
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err, 'Failed to load guest history'));
+        }
+      }
+    };
+
+    fetchGuestHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const query = phoneFilter.trim();
+    if (!query) {
+      setGuestSearchResults(null);
+      setGuestSearchLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setGuestSearchLoading(true);
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const response = await apiService.searchGuestCheckins(query);
+        const guests: GuestCheckIn[] = Array.isArray(response.data) ? response.data : [];
+        if (!cancelled) {
+          setGuestSearchResults({ query: query.toLowerCase(), guests });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setGuestSearchResults({ query: query.toLowerCase(), guests: [] });
+          setError(getErrorMessage(err, 'Failed to search guest check-ins'));
+        }
+      } finally {
+        if (!cancelled) {
+          setGuestSearchLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [phoneFilter]);
 
   useEffect(() => {
     const today = new Date();
@@ -1077,7 +1114,7 @@ export default function GuestCheckinManagement() {
       const cachedEntries = readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey(viewMode, selectedDate));
       if (cachedEntries) {
         setGuestCheckins(cachedEntries);
-        setPreviousGuestHistory(cachedEntries);
+        setPreviousGuestHistory((previous) => mergeGuestHistory(previous, cachedEntries));
       }
     }
 
@@ -1220,6 +1257,7 @@ export default function GuestCheckinManagement() {
       setCreateUploadProgress(0);
       setSuccess('Guest check-in recorded successfully');
       await fetchGuestCheckins(statusId);
+      await refreshGuestSearchResults();
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to create guest check-in'));
     } finally {
@@ -1257,11 +1295,6 @@ export default function GuestCheckinManagement() {
     return accurateDate.toISOString();
   };
 
-  const toDateOnly = (value: string | Date): Date => {
-    const date = value instanceof Date ? value : new Date(value);
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  };
-
   const getSelectedCheckoutDate = (guest: GuestCheckIn): string => {
     if (checkoutDates[guest.id]) {
       return checkoutDates[guest.id];
@@ -1279,19 +1312,17 @@ export default function GuestCheckinManagement() {
 
   const calculateStayDays = (checkInTime: string, checkoutDate: string): number => {
     const checkIn = new Date(checkInTime);
-    const checkout = new Date(checkoutDate);
+    const checkout = new Date(buildCheckoutDateTimeIso(checkoutDate));
     if (isNaN(checkIn.getTime()) || isNaN(checkout.getTime())) {
       return 0;
     }
 
-    const checkInDate = toDateOnly(checkIn);
-    const checkoutDateOnly = toDateOnly(checkout);
-    const diffMs = checkoutDateOnly.getTime() - checkInDate.getTime();
+    const diffMs = checkout.getTime() - checkIn.getTime();
     if (diffMs < 0) {
       return 0;
     }
 
-    return Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
+    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
   };
 
   const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
@@ -1319,13 +1350,27 @@ export default function GuestCheckinManagement() {
     return date.toISOString();
   };
 
+  const refreshGuestSearchResults = async () => {
+    const query = phoneFilter.trim();
+    if (!query) return;
+
+    try {
+      const response = await apiService.searchGuestCheckins(query);
+      const guests: GuestCheckIn[] = Array.isArray(response.data) ? response.data : [];
+      setGuestSearchResults({ query: query.toLowerCase(), guests });
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to refresh guest search results'));
+    }
+  };
+
   const refreshCurrentView = async (fallbackStatusId?: number) => {
     if (viewMode === 'daily') {
       await fetchGuestCheckins(selectedStatus?.id ?? fallbackStatusId ?? null);
-      return;
+    } else {
+      await fetchConsolidatedGuestCheckins(viewMode);
     }
 
-    await fetchConsolidatedGuestCheckins(viewMode);
+    await refreshGuestSearchResults();
   };
 
   const handleCheckout = async (guest: GuestCheckIn) => {
@@ -1606,13 +1651,16 @@ export default function GuestCheckinManagement() {
           </label>
 
           <label className="guest-checkin-filter-label">
-            <span>{viewMode === 'daily' ? 'Date' : 'Period'}</span>
+            <span>{viewMode === 'daily' ? 'Date' : viewMode === 'monthly' ? 'Month' : 'Week'}</span>
             <input
-              type="date"
+              type={viewMode === 'monthly' ? 'month' : 'date'}
               className="sort-select"
-              value={selectedDate}
+              value={viewMode === 'monthly' ? selectedDate.slice(0, 7) : selectedDate}
               onChange={(e) => {
-                const nextDate = e.target.value;
+                const selectedValue = e.target.value;
+                const nextDate = viewMode === 'monthly'
+                  ? (selectedValue ? `${selectedValue}-01` : '')
+                  : selectedValue;
                 setSelectedDate(nextDate);
                 if (showAddGuestForm) {
                   setFormData((prev) => ({ ...prev, checkInDate: nextDate }));
@@ -1625,24 +1673,27 @@ export default function GuestCheckinManagement() {
         <div className="guest-checkin-toolbar-group guest-checkin-toolbar-search">
           <div className="guest-phone-filter-group">
             <label className="guest-checkin-search-label" htmlFor="guest-checkin-search">Search guests</label>
-            <input
+            <GuestAutocompleteInput
               id="guest-checkin-search"
-              type="text"
-              className="search-input guest-phone-filter-input"
-              placeholder="Name, phone or purpose"
+              inputClassName="search-input guest-phone-filter-input"
+              placeholder="Name, phone, room or purpose"
               value={phoneFilter}
-              onChange={(e) => setPhoneFilter(e.target.value)}
-              list={guestPhoneFilterListId}
+              suggestions={guestSearchOptions.map(({ key, value }) => ({
+                id: key,
+                label: key.startsWith('room:') ? `Room ${value}` : value,
+                detail: key.startsWith('purpose:')
+                  ? 'Purpose'
+                  : key.startsWith('name:')
+                    ? 'Guest name'
+                    : key.startsWith('room:')
+                      ? 'Room number'
+                      : 'Phone number',
+                guestName: value,
+                phoneNumber: ''
+              }))}
+              onChange={setPhoneFilter}
+              onSelect={(suggestion) => setPhoneFilter(suggestion.label)}
             />
-            <datalist id={guestPhoneFilterListId}>
-              {guestSearchOptions.map((option) => (
-                <option
-                  key={option.key}
-                  value={option.value}
-                  label={option.value}
-                />
-              ))}
-            </datalist>
             {phoneFilter && (
               <button
                 type="button"
@@ -1678,8 +1729,9 @@ export default function GuestCheckinManagement() {
             {viewMode === 'monthly' && `Monthly consolidated view for ${new Date(selectedStatus.date).toLocaleDateString()}`}
           </p>
           <p>
-            Showing {filteredGuestCheckins.length} of {guestCheckins.length} guest check-in{guestCheckins.length === 1 ? '' : 's'}
-            {phoneFilter ? ` for phone match ${phoneFilter}` : ''}
+            {phoneFilter.trim()
+              ? `Showing ${filteredGuestCheckins.length} guest check-in${filteredGuestCheckins.length === 1 ? '' : 's'} matching ${phoneFilter} across all periods`
+              : `Showing ${filteredGuestCheckins.length} of ${guestCheckins.length} guest check-in${guestCheckins.length === 1 ? '' : 's'}`}
           </p>
         </div>
       )}
@@ -1943,13 +1995,16 @@ export default function GuestCheckinManagement() {
       </div>
 
       <div className="guest-checkin-list-panel">
-        {loading ? (
+        {loading || guestSearchLoading || (
+          phoneFilter.trim()
+          && guestSearchResults?.query.toLowerCase() !== phoneFilter.trim().toLowerCase()
+        ) ? (
           <LoadingSpinner />
         ) : filteredGuestCheckins.length === 0 ? (
           <div className="no-results-message">
             <p>
               {phoneFilter
-                ? 'No guest check-ins match the selected phone number.'
+                ? 'No guest check-ins match the search.'
                 : 'No guest check-ins found for the selected date.'}
             </p>
           </div>
@@ -1974,15 +2029,43 @@ export default function GuestCheckinManagement() {
                 <div className={`item-card guest-checkin-card${isCollapsed ? ' is-collapsed' : ''}${isCheckedOut ? ' checked-out' : ''}`}>
                   <div className="item-header">
                     <div className="guest-card-title-block">
-                      <h4>{guest.guestName}</h4>
-                      <div className="guest-card-summary">
-                        <span>{guest.phoneNumber || 'No phone number'}</span>
-                        <span style={{ fontWeight: 900, color: '#0f172a', background: '#fef3c7', borderRadius: 6, padding: '0.1rem 0.35rem' }}>
-                          {guest.visitingRoomNo ? `Room ${guest.visitingRoomNo}` : 'No room assigned'}
+                      <div className="guest-card-person">
+                        <span className="guest-card-avatar" aria-hidden="true">
+                          {guest.guestName
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((namePart) => namePart[0])
+                            .join('')
+                            .toUpperCase()}
                         </span>
-                        <span>{isCheckedOut ? 'Checked out' : 'Active'}</span>
-                        <span style={{ fontWeight: 600, color: '#1e3a8a' }}>
-                          Check-In: {new Date(guest.checkInTime).toLocaleString()}
+                        <div className="guest-card-name-block">
+                          <h4>{guest.guestName}</h4>
+                          <span className={`guest-card-status ${isCheckedOut ? 'checked-out' : 'active'}`}>
+                            <span className="guest-status-dot" aria-hidden="true" />
+                            {isCheckedOut ? 'Checked Out' : 'Currently Active'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="guest-card-summary">
+                        <span className="guest-summary-phone">
+                          <span aria-hidden="true">☎</span>
+                          {guest.phoneNumber || 'No phone number'}
+                        </span>
+                        <span className="guest-summary-room">
+                          <span aria-hidden="true">⌂</span>
+                          {guest.visitingRoomNo
+                            ? (
+                              <>
+                                <span className="guest-room-label">Room</span>
+                                <strong>{guest.visitingRoomNo}</strong>
+                              </>
+                            )
+                            : 'No room assigned'}
+                        </span>
+                        <span className="guest-summary-checkin">
+                          <span aria-hidden="true">◷</span>
+                          Check-in: {new Date(guest.checkInTime).toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -2033,7 +2116,9 @@ export default function GuestCheckinManagement() {
                           title="Delete guest"
                           aria-label="Delete guest"
                         >
-                          🗑
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
+                          </svg>
                         </button>
                       )}
                       <button
@@ -2043,7 +2128,9 @@ export default function GuestCheckinManagement() {
                         aria-expanded={!isCollapsed}
                         title={isCollapsed ? 'Expand' : 'Collapse'}
                       >
-                        {isCollapsed ? '▶' : '▼'}
+                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="m6.5 8 3.5 3.5L13.5 8" />
+                        </svg>
                       </button>
                     </div>
                   </div>
@@ -2187,7 +2274,7 @@ export default function GuestCheckinManagement() {
                                 {!isCheckedOut && (
                                   <p>
                                     <strong>Auto Rent</strong>
-                                    <span>₹{calculateRentForStay(guest.checkInTime, getSelectedCheckoutDate(guest), guest.rentAmount || 0).toFixed(2)} for {calculateStayDays(guest.checkInTime, getSelectedCheckoutDate(guest))} day(s)</span>
+                                    <span>₹{calculateRentForStay(guest.checkInTime, getSelectedCheckoutDate(guest), guest.rentAmount || 0).toFixed(2)} for {calculateStayDays(guest.checkInTime, getSelectedCheckoutDate(guest))} 24-hour period(s)</span>
                                   </p>
                                 )}
                               </div>

@@ -2,109 +2,493 @@
   width: 100%;
   max-width: 1400px;
   margin: 0 auto;
-  padding: 24px;
+  padding: clamp(12px, 2.5vw, 24px);
+  color: #1e293b;
 }
 
 .room-register-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: 18px;
+  margin-bottom: 14px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.17);
+}
+
+.room-register-header-copy {
+  min-width: 0;
+}
+
+.room-register-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: #bfdbfe;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
 }
 
 .room-register-header h1 {
   margin: 0;
-  font-size: 24px;
-  color: #fff;
+  color: #ffffff;
+  font-size: clamp(1.3rem, 2.4vw, 1.65rem);
+  font-weight: 750;
 }
 
 .room-register-header p {
-  margin: 6px 0 0;
-  color: #fff;
+  margin: 5px 0 0;
+  color: #dbeafe;
+  font-size: 13px;
 }
 
 .room-register-count {
-  flex: none;
-  padding: 7px 12px;
-  border-radius: 999px;
-  background: #e8f0fe;
-  color: #1d4ed8;
-  font-size: 14px;
-  font-weight: 600;
+  min-width: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dbeafe;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.room-register-count strong {
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.room-register-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.room-register-stat-card {
+  min-width: 0;
+  min-height: 78px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.room-register-stat-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  border-radius: 11px;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.room-register-stat-icon.total {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.room-register-stat-icon.occupied {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.room-register-stat-icon.vacant {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.room-register-stat-card div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.room-register-stat-card div span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.room-register-stat-card strong {
+  color: #1e293b;
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.room-register-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.room-register-search {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 300px;
+}
+
+.room-register-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.room-register-search-icon svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.room-register-search input,
+.room-register-status-filter select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1e293b;
+  font: inherit;
+  font-size: 13px;
+}
+
+.room-register-search input {
+  padding: 9px 12px 9px 38px;
+}
+
+.room-register-status-filter {
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.room-register-status-filter span {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.room-register-status-filter select {
+  padding: 8px 10px;
+}
+
+.room-register-search input:focus,
+.room-register-status-filter select:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.room-register-results {
+  flex: 0 0 auto;
+  padding: 0 2px 11px;
+  color: #64748b;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.room-register-results strong {
+  color: #1e293b;
 }
 
 .room-register-table-wrap {
-  overflow-x: auto;
+  overflow: auto;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
 }
 
 .room-register-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
+  font-size: 13px;
 }
 
 .room-register-table th,
 .room-register-table td {
-  padding: 14px 18px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 13px 15px;
+  border-bottom: 1px solid #eef2f7;
+  white-space: nowrap;
 }
 
 .room-register-table th {
   background: #f8fafc;
-  color: #475569;
-  font-size: 13px;
-  font-weight: 700;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .room-register-table td {
-  font-size: 14px;
+  color: #475569;
+}
+
+.room-register-table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.room-register-table tbody tr:hover {
+  background: #f8fbff;
 }
 
 .room-register-table tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.room-register-table tbody tr:hover {
-  background: #f8fafc;
+.room-register-room-number {
+  display: table-cell;
+  color: #1e293b !important;
+  font-weight: 800;
 }
 
-.room-register-room-number {
+.room-register-room-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 8px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 16px;
+}
+
+.room-register-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.room-register-status > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.room-register-status.occupied {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.room-register-status.vacant {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.room-register-tenant {
+  color: #1e293b !important;
   font-weight: 700;
+}
+
+.room-register-vacant {
+  color: #94a3b8 !important;
+  font-style: italic;
+}
+
+.room-register-rent {
+  color: #047857 !important;
+  font-weight: 800;
+}
+
+.room-register-phone {
+  font-variant-numeric: tabular-nums;
 }
 
 .room-register-error,
 .room-register-empty {
+  margin: 0;
   padding: 16px;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 13px;
 }
 
 .room-register-error {
-  border: 1px solid #fecaca;
+  border-color: #fecaca;
+  background: #fff7f7;
   color: #b91c1c;
 }
 
-.room-register-empty {
-  color: #64748b;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
+  .room-register-header {
+    padding: 16px;
+  }
+
+  .room-register-header p {
+    max-width: 34ch;
+    font-size: 12px;
+  }
+
+  .room-register-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 150px;
+  }
+
+  .room-register-search {
+    grid-column: 1 / -1;
+  }
+
+  .room-register-results {
+    align-self: center;
+    justify-self: end;
+    padding: 0;
+  }
+
+  .room-register-table {
+    min-width: 680px;
+  }
+
+  .room-register-table th:first-child,
+  .room-register-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #ffffff;
+    box-shadow: 6px 0 12px rgba(15, 23, 42, 0.04);
+  }
+
+  .room-register-table thead th:first-child {
+    z-index: 2;
+    background: #f8fafc;
+  }
+}
+
+@media (max-width: 480px) {
   .room-register-container {
-    padding: 16px 12px;
+    padding: 10px;
   }
 
-  .room-register-header h1 {
-    font-size: 21px;
+  .room-register-header {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 12px;
   }
 
-  .room-register-table th,
-  .room-register-table td {
-    padding: 12px;
-    white-space: nowrap;
+  .room-register-header p {
+    display: none;
+  }
+
+  .room-register-count {
+    min-width: 72px;
+    padding: 8px;
+  }
+
+  .room-register-count strong {
+    font-size: 18px;
+  }
+
+  .room-register-stats {
+    gap: 7px;
+  }
+
+  .room-register-stat-card {
+    min-height: 72px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px;
+  }
+
+  .room-register-stat-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+    border-radius: 8px;
+    font-size: 16px;
+  }
+
+  .room-register-stat-card div {
+    gap: 1px;
+  }
+
+  .room-register-stat-card div span {
+    font-size: 9px;
+  }
+
+  .room-register-stat-card strong {
+    font-size: 16px;
+  }
+
+  .room-register-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .room-register-search,
+  .room-register-status-filter {
+    grid-column: auto;
+    width: 100%;
+  }
+
+  .room-register-results {
+    justify-self: start;
+  }
+
+  .room-register-table {
+    min-width: 620px;
   }
 }

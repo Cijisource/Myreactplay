@@ -570,6 +570,29 @@ export async function getRoomMonthlyEbReport(
 
     const result = await request.query(query);
 
+    const activeOccupancyResult = await pool.request().query(`
+      SELECT
+        o.RoomId,
+        LTRIM(RTRIM(t.[Name])) as TenantName
+      FROM [dbo].[Occupancy] o
+      INNER JOIN [dbo].[Tenant] t ON o.TenantId = t.Id
+      WHERE TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(o.CheckInDate)), '')) <= CONVERT(DATE, GETDATE())
+        AND (
+          NULLIF(LTRIM(RTRIM(o.CheckOutDate)), '') IS NULL
+          OR TRY_CONVERT(DATE, NULLIF(LTRIM(RTRIM(o.CheckOutDate)), '')) >= CONVERT(DATE, GETDATE())
+        )
+    `);
+    const activeTenantsByRoom = new Map<number, string[]>();
+    for (const occupancy of activeOccupancyResult.recordset) {
+      if (!occupancy.TenantName) {
+        continue;
+      }
+
+      const tenantNames = activeTenantsByRoom.get(occupancy.RoomId) || [];
+      tenantNames.push(occupancy.TenantName);
+      activeTenantsByRoom.set(occupancy.RoomId, tenantNames);
+    }
+
     const reportMap = new Map<number, any>();
 
     for (const row of result.recordset) {
@@ -593,6 +616,7 @@ export async function getRoomMonthlyEbReport(
           unitsConsumed: row.UnitsConsumed,
           unitRate: row.UnitRate,
           totalAmount: row.AmountToBeCollected ?? row.TotalCharge ?? 0,
+          activeTenants: activeTenantsByRoom.get(row.RoomId) || [],
           tenants: [] as any[]
         });
       }

@@ -1,9 +1,9 @@
 .eb-report-section {
-  margin-top: 24px;
+  margin-top: 12px;
   background: #ffffff;
   border: 1px solid #dbe2ea;
-  border-radius: 10px;
-  padding: 16px;
+  border-radius: 8px;
+  padding: 12px;
 }
 
 .eb-report-header {
@@ -12,7 +12,7 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .eb-report-header h3 {
@@ -50,7 +50,7 @@
 .eb-report-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .eb-report-category-section {
@@ -93,13 +93,13 @@
 .eb-report-category-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .eb-report-card {
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 12px;
+  border-radius: 6px;
+  padding: 8px 10px;
   background: #f8fafc;
   cursor: pointer;
   transition: box-shadow 0.2s ease, transform 0.2s ease;
@@ -135,28 +135,85 @@
 .eb-report-card-head {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin: -1px 0 0;
   color: #0f172a;
+}
+
+.eb-report-room-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.eb-report-room-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  color: #0f172a;
+  font-size: 0.92rem;
+}
+
+.eb-report-room-title strong {
+  font-size: 1.08rem;
+  letter-spacing: -0.02em;
+}
+
+.eb-report-room-label,
+.eb-report-meter span,
+.eb-report-active-tenant span {
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.eb-report-service-name {
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
 .eb-report-card-toggle {
   display: flex;
   align-items: center;
+  align-self: center;
   gap: 8px;
   flex-wrap: wrap;
   font-size: 0.8rem;
   color: #475569;
 }
 
+.eb-report-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding-right: 8px;
+  border-right: 1px solid #dbe3ee;
+}
+
+.eb-report-meter strong {
+  color: #1e293b;
+  font-size: 0.78rem;
+}
+
 .eb-report-card-expand-indicator {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #e2e8f0;
-  color: #0f172a;
+  gap: 6px;
+  min-width: 108px;
+  justify-content: space-between;
+  padding: 6px 9px;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
   font-weight: 700;
 }
 
@@ -175,20 +232,57 @@
 }
 
 .eb-report-active-tenant {
-  margin-top: 4px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: #0369a1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  background: #eff6ff;
+  font-size: 0.76rem;
+  color: #1d4ed8;
 }
 
-.eb-report-active-tenant-vacant {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: #9f1239;
-  background: #ffe4e6;
-  border: 1px solid #fecdd3;
+.eb-report-active-tenant strong {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1e40af;
+}
+
+.eb-report-active-tenant.no-active-tenant {
+  color: #64748b;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.eb-report-active-tenant.no-active-tenant strong {
+  color: #475569;
+}
+
+.eb-report-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid #a7f3d0;
+  border-radius: 6px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.eb-report-total span {
+  color: #047857;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.eb-report-total strong {
+  color: #047857;
 }
 
 .eb-report-category-badge {
@@ -216,19 +310,24 @@
 
 .eb-report-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-  font-size: 0.9rem;
+  grid-template-columns: repeat(6, minmax(90px, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 0.82rem;
   color: #1e293b;
 }
 
 .eb-report-metric {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  line-height: 1.4;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+  line-height: 1.25;
 }
 
 .eb-report-metric-label {
@@ -238,49 +337,12 @@
 
 .eb-report-metric-value {
   color: #dc2626;
-  font-size: 1.02rem;
+  font-size: 0.88rem;
   font-weight: 800;
 }
 
 .eb-report-metric-plain {
   color: #1e293b;
-}
-
-.eb-report-tenant-title {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: #334155;
-  margin-bottom: 6px;
-}
-
-.eb-report-table-wrap {
-  overflow-x: auto;
-}
-
-.eb-report-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: #fff;
-}
-
-.eb-report-table th,
-.eb-report-table td {
-  border: 1px solid #e2e8f0;
-  padding: 8px;
-  text-align: left;
-  font-size: 0.85rem;
-}
-
-.eb-report-table th {
-  background: #eef2ff;
-  color: #1e3a8a;
-}
-
-.no-tenant-row {
-  text-align: center;
-  color: #64748b;
-  background: #fff7ed;
-  font-weight: 600;
 }
 
 @media (max-width: 768px) {
@@ -292,4 +354,37 @@
   .eb-report-filters button {
     flex: 1;
   }
+
+  .eb-report-card-head,
+  .eb-report-card-toggle {
+    align-items: stretch;
+  }
+
+  .eb-report-card-toggle {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .eb-report-meter {
+    align-items: flex-start;
+  }
+
+  .eb-report-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .eb-report-active-tenant {
+    width: 100%;
+    margin-top: 2px;
+    padding: 5px 0 0;
+    border-left: 0;
+  }
+
+}
+
+@media (max-width: 480px) {
+  .eb-report-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
 }

@@ -736,3 +736,313 @@
     max-width: none;
   }
 }
+
+/* Professional cleaning operations presentation */
+.room-cleaning-container {
+  max-width: 1400px;
+  min-height: calc(100vh - 40px);
+  padding: 20px;
+  background: #f8fafc;
+  color: #0f172a;
+  border-radius: 16px;
+}
+
+.room-cleaning-header {
+  min-height: 112px;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 20px 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at right 20%, rgba(37, 99, 235, 0.08), transparent 32%),
+    #ffffff;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+.room-cleaning-header-copy {
+  min-width: 0;
+}
+
+.room-cleaning-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.room-cleaning-header h1 {
+  margin: 0;
+  color: #0f172a !important;
+  font-size: clamp(1.35rem, 3vw, 1.75rem) !important;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.room-cleaning-header p {
+  margin: 6px 0 0;
+  color: #64748b !important;
+  font-size: 13px;
+}
+
+.room-cleaning-header-status {
+  min-width: 190px;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-left: 3px solid #2563eb;
+  border-radius: 8px;
+  background: #f8fafc;
+  text-align: right;
+}
+
+.room-cleaning-header-status span {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.room-cleaning-header-status strong {
+  color: #334155;
+  font-size: 12px;
+}
+
+.room-cleaning-tabs {
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 5px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.room-cleaning-tab {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 7px;
+  color: #64748b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.room-cleaning-tab:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.room-cleaning-tab.active {
+  border-bottom: 0;
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 1px #dbeafe;
+}
+
+.room-cleaning-toolbar,
+.room-cleaning-report-toolbar {
+  align-items: center;
+  min-height: 72px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.room-cleaning-date {
+  color: #475569;
+  font-size: 11px;
+}
+
+.room-cleaning-date input {
+  min-width: 150px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  font-size: 12px;
+  outline: none;
+}
+
+.room-cleaning-date input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.room-cleaning-summary {
+  flex: 1;
+  gap: 8px;
+}
+
+.room-cleaning-summary-card {
+  min-width: 112px;
+  min-height: 48px;
+  justify-content: center;
+  padding: 7px 12px;
+  border-color: #e2e8f0;
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.room-cleaning-summary-card span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.room-cleaning-summary-card strong {
+  font-size: 19px;
+}
+
+.room-cleaning-refresh {
+  min-height: 40px;
+  margin-left: 0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+}
+
+.room-cleaning-grid {
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.room-cleaning-card {
+  min-height: 150px;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-left-width: 4px;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.room-cleaning-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+.room-cleaning-card-details {
+  width: 100%;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 8px;
+}
+
+.room-cleaning-card-details .room-cleaning-label {
+  grid-column: 1 / -1;
+}
+
+.room-cleaning-card h2 {
+  font-size: 20px;
+}
+
+.room-cleaning-card small {
+  grid-column: 1 / -1;
+  font-size: 10px;
+}
+
+.room-cleaning-badge {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.room-cleaning-action {
+  width: 100%;
+  max-width: none;
+  min-height: 38px;
+  margin-top: auto;
+  border-radius: 8px;
+  font-size: 11px;
+  box-shadow: 0 2px 5px rgba(21, 128, 61, 0.16);
+}
+
+.room-cleaning-report-scroll,
+.room-cleaning-status-chart,
+.room-cleaning-frequency-chart {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.room-cleaning-report thead th {
+  color: #64748b;
+  font-size: 10px;
+}
+
+.room-cleaning-message,
+.room-cleaning-empty {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.room-cleaning-message.success {
+  border-color: #bbf7d0;
+}
+
+.room-cleaning-message.error {
+  border-color: #fecaca;
+}
+
+@media (max-width: 700px) {
+  .room-cleaning-container {
+    min-height: auto;
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .room-cleaning-header {
+    min-height: auto;
+    align-items: flex-start;
+    padding: 16px;
+  }
+
+  .room-cleaning-header-status {
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .room-cleaning-tabs {
+    border-radius: 9px;
+  }
+
+  .room-cleaning-toolbar,
+  .room-cleaning-report-toolbar {
+    padding: 10px;
+  }
+
+  .room-cleaning-summary {
+    width: 100%;
+  }
+
+  .room-cleaning-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .room-cleaning-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .room-cleaning-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .room-cleaning-summary-card {
+    min-width: 0;
+  }
+}

@@ -195,8 +195,18 @@ export default function RoleManagement() {
   }, {});
 
   return (
-    <div className="management-container roles-container">
-      <h2 className="section-heading">Roles & Access</h2>
+    <div className="management-container roles-container administration-workspace">
+      <header className="administration-header">
+        <div>
+          <span className="administration-eyebrow">ADMINISTRATION</span>
+          <h2>Roles & Access</h2>
+          <p>Configure roles and control user access assignments.</p>
+        </div>
+        <div className="administration-header-stat">
+          <span>Defined roles</span>
+          <strong>{roles.length}</strong>
+        </div>
+      </header>
       {error && <div className="error-message">{error}</div>}
       {successMessage && <div className="success-message">{successMessage}</div>}
 

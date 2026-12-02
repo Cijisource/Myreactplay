@@ -1630,3 +1630,166 @@
     padding: 0.75rem 0.9rem 0.9rem;
   }
 }
+
+/* Room Management occupancy and analysis views */
+.room-management-container > .occupancy-container {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.room-management-container > .occupancy-container > .section-header {
+  margin-top: 12px;
+}
+
+.room-management-container > .occupancy-container .collapsible-content.open {
+  padding: 0;
+}
+
+.room-management-container > .occupancy-container .stats-grid {
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+}
+
+.room-management-container > .occupancy-container .stats-grid .stat-card {
+  flex-direction: row;
+  text-align: left;
+}
+
+.room-management-container > .occupancy-container .analytics-grid {
+  gap: 12px;
+}
+
+.room-management-container > .occupancy-container .analytics-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.045);
+}
+
+.room-management-container > .occupancy-container .analytics-card-header {
+  border-bottom-color: #e2e8f0;
+}
+
+.room-management-container > .occupancy-container .analytics-card-header h3 {
+  color: #1e293b;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.room-management-container > .occupancy-container .analytics-card-header p {
+  color: #64748b;
+}
+
+.room-management-container > .occupancy-container .filters-section {
+  margin: 10px 0 12px;
+  padding: 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #ffffff;
+}
+
+.room-management-container > .occupancy-container .filter-buttons {
+  gap: 7px;
+}
+
+.room-management-container > .occupancy-container .filter-btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.room-management-container > .occupancy-container .room-filter {
+  gap: 9px;
+}
+
+.room-management-container > .occupancy-container .rooms-grid {
+  margin-bottom: 12px;
+  padding: clamp(12px, 2vw, 20px);
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 0 0 12px 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.045);
+}
+
+.room-management-container > .occupancy-container .vacancy-overview {
+  padding: 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.room-management-container > .occupancy-container .vacancy-row {
+  border-bottom-color: #e2e8f0;
+}
+
+.room-management-container > .occupancy-container .revenue-year-selector select {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  .room-management-container > .occupancy-container .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .room-management-container > .occupancy-container .rooms-grid {
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+    gap: 9px;
+    padding: 11px;
+  }
+
+  .room-management-container > .occupancy-container .filter-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .room-management-container > .occupancy-container .filter-btn {
+    width: auto;
+    flex: 1 1 110px;
+  }
+
+  .room-management-container > .occupancy-container .room-filter {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .room-management-container > .occupancy-container .stats-grid {
+    gap: 7px;
+  }
+
+  .room-management-container > .occupancy-container .stats-grid .stat-card {
+    min-height: 76px;
+    padding: 9px;
+    gap: 8px;
+  }
+
+  .room-management-container > .occupancy-container .stats-grid .stat-icon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    font-size: 16px;
+  }
+
+  .room-management-container > .occupancy-container .stats-grid .stat-value {
+    font-size: 15px;
+  }
+
+  .room-management-container > .occupancy-container .rooms-grid {
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .room-management-container > .occupancy-container .filter-btn {
+    flex-basis: 100px;
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+}

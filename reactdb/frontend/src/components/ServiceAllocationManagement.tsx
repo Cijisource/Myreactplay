@@ -228,6 +228,18 @@ export default function ServiceAllocationManagement() {
       {error && <div className="error-message">{error}</div>}
       {successMessage && <div className="success-message">{successMessage}</div>}
 
+      <div className="allocation-header">
+        <div className="allocation-header-copy">
+          <span className="allocation-header-eyebrow">ROOM ASSIGNMENTS</span>
+          <h3>Service Allocations</h3>
+          <p>Link EB service connections with rooms and track the latest billing status.</p>
+        </div>
+        <div className="allocation-header-summary" aria-label="Allocation summary">
+          <span><strong>{allocations.length}</strong> Allocations</span>
+          <span><strong>{sortedConsumers.length}</strong> Services</span>
+        </div>
+      </div>
+
       <div className="toolbar">
         <input
           type="text"
@@ -404,14 +416,17 @@ export default function ServiceAllocationManagement() {
                             )}
                           </td>
                           <td className="actions">
-                            <button className="btn btn-sm btn-info" onClick={() => handleEdit(allocation)}>
-                              Edit
+                            <button className="allocation-action edit" title="Edit allocation" onClick={() => handleEdit(allocation)}>
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
+                              <span>Edit</span>
                             </button>
                             <button
-                              className="btn btn-sm btn-danger"
+                              className="allocation-action delete"
+                              title="Delete allocation"
                               onClick={() => setShowDeleteConfirm(allocation.id)}
                             >
-                              Delete
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
+                              <span>Delete</span>
                             </button>
                           </td>
                         </tr>

@@ -1049,3 +1049,368 @@
     border-width: 3px;
   }
 }
+
+/* Professional Rental Collection workspace */
+.rental-container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px;
+  background: #f8fafc;
+  border-radius: 16px;
+  color: #0f172a;
+}
+
+.rental-header {
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: auto;
+  margin: 0 0 14px;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at right 20%, rgba(37, 99, 235, 0.08), transparent 30%),
+    #ffffff;
+  box-sizing: border-box;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+  text-align: left;
+}
+
+.rental-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.rental-header h1 {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(1.35rem, 3vw, 1.75rem);
+  line-height: 1.2;
+}
+
+.rental-header p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.rental-header-period {
+  min-width: 210px;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-left: 3px solid #2563eb;
+  border-radius: 8px;
+  background: #f8fafc;
+  text-align: right;
+}
+
+.rental-header-period span {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rental-header-period strong {
+  color: #334155;
+  font-size: 12px;
+}
+
+.date-filter-bar {
+  align-items: center;
+  gap: 14px;
+  width: auto;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.rental-filter-heading {
+  min-width: 140px;
+  display: grid;
+  gap: 2px;
+  padding-right: 14px;
+  border-right: 1px solid #e2e8f0;
+}
+
+.rental-filter-heading span {
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rental-filter-heading strong {
+  color: #334155;
+  font-size: 12px;
+}
+
+.rental-filter-fields {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+}
+
+.date-filter-group {
+  min-width: 150px;
+}
+
+.date-filter-group input[type="date"] {
+  min-height: 40px;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 12px;
+}
+
+.date-filter-group input[type="date"]:focus {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.reset-filter-btn {
+  min-height: 40px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.summary-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: auto;
+  margin: 0 0 14px;
+  padding: 0;
+}
+
+.summary-cards .card {
+  min-height: 112px;
+  justify-content: center;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #2563eb;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.summary-cards .card.received {
+  border-left-color: #16a34a;
+}
+
+.summary-cards .card.outstanding {
+  border-left-color: #dc2626;
+}
+
+.summary-cards .card.properties {
+  border-left-color: #7c3aed;
+}
+
+.card-content h3 {
+  margin: 0 0 8px;
+  color: #64748b;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.card-content .amount {
+  color: #1d4ed8;
+  font-size: clamp(1.15rem, 2.5vw, 1.55rem);
+}
+
+.rental-container .section {
+  width: auto;
+  max-width: none;
+  margin: 0 0 14px;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.rental-container .section h2 {
+  margin: 0 0 12px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #1e293b;
+  font-size: 15px;
+}
+
+.rental-container .table-wrapper {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  overflow-x: auto;
+}
+
+.rental-container .summary-table th,
+.rental-container .details-table th {
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rental-container .summary-table td,
+.rental-container .details-table td {
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+}
+
+.rental-container .summary-table tbody tr:hover,
+.rental-container .details-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.month-selector {
+  align-items: center;
+  margin: 0 0 12px;
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.month-selector label {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rental-container .info-box,
+.rental-container .error-box {
+  margin: 0;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.rental-container .modal-overlay {
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.rental-container .modal-content {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+
+.rental-container .modal-content h2 {
+  color: #0f172a;
+  font-size: 18px;
+}
+
+.rental-container .pro-rata-info {
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.rental-container .modal-buttons {
+  flex-direction: row;
+}
+
+.rental-container .save-btn,
+.rental-container .cancel-btn {
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.rental-container .save-btn {
+  background: #2563eb;
+}
+
+.rental-container .save-btn:hover {
+  background: #1d4ed8;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+}
+
+@media (max-width: 1024px) {
+  .summary-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .rental-container {
+    min-height: auto;
+    padding: 10px;
+  }
+
+  .rental-header {
+    align-items: flex-start;
+  }
+
+  .rental-header-period {
+    min-width: 180px;
+  }
+
+  .date-filter-bar {
+    align-items: stretch;
+  }
+
+  .rental-filter-heading {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0 0 8px;
+  }
+
+  .rental-filter-fields {
+    width: 100%;
+  }
+
+  .summary-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .rental-header {
+    flex-direction: column;
+  }
+
+  .rental-header-period {
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .rental-filter-fields {
+    flex-direction: column;
+  }
+
+  .date-filter-group,
+  .reset-filter-btn {
+    width: 100%;
+  }
+
+  .summary-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .summary-cards .card {
+    min-height: 96px;
+  }
+
+  .rental-container .modal-buttons {
+    flex-direction: column;
+  }
+}

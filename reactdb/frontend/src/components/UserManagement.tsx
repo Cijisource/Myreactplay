@@ -387,8 +387,18 @@ export default function UserManagement() {
   }, [groupedUserRoles, searchQuery]);
 
   return (
-    <div className="user-management-container users-container">
-      <h2 className="section-heading">Users</h2>
+    <div className="user-management-container users-container administration-workspace">
+      <header className="administration-header">
+        <div>
+          <span className="administration-eyebrow">ADMINISTRATION</span>
+          <h2>Users & Access</h2>
+          <p>Manage accounts, roles, and user-level permissions.</p>
+        </div>
+        <div className="administration-header-stat">
+          <span>Registered users</span>
+          <strong>{users.length}</strong>
+        </div>
+      </header>
       {error && <div className="error-message">{error}</div>}
       {successMessage && <div className="success-message">{successMessage}</div>}
 

@@ -5295,6 +5295,101 @@ app.delete('/api/daily-status/:id', async (req: Request, res: Response) => {
   }
 });
 
+// Get guest history fields used by guest search suggestions
+app.get('/api/guest-checkins/history', async (_req: Request, res: Response) => {
+  try {
+    const pool = getPool();
+    const result = await pool.request().query(`
+      SELECT
+        g.Id as id,
+        g.GuestName as guestName,
+        g.PhoneNumber as phoneNumber,
+        g.VisitingRoomNo as visitingRoomNo,
+        g.Purpose as purpose,
+        ISNULL(CAST(g.DepositAmount AS FLOAT), 0) as depositAmount,
+        g.CheckInTime as checkInTime
+      FROM DailyGuestCheckIn g
+      ORDER BY g.CheckInTime DESC, g.Id DESC
+    `);
+
+    res.json(result.recordset);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to retrieve guest history', details: error });
+  }
+});
+
+app.get('/api/guest-checkins/search', async (req: Request, res: Response) => {
+  const searchTerm = typeof req.query.query === 'string' ? req.query.query.trim() : '';
+  if (!searchTerm) {
+    return res.status(400).json({ error: 'A guest search term is required' });
+  }
+
+  try {
+    const phoneDigits = /^[+\d\s()-]+$/.test(searchTerm) ? searchTerm.replace(/\D/g, '') : '';
+    const roomSearchTerm = searchTerm.replace(/^room\s*/i, '').trim() || searchTerm;
+    const pool = getPool();
+    const result = await pool.request()
+      .input('searchTerm', sql.NVarChar, searchTerm)
+      .input('roomSearchTerm', sql.NVarChar, roomSearchTerm)
+      .input('phoneDigits', sql.NVarChar, phoneDigits)
+      .input('hasPhoneDigits', sql.Bit, phoneDigits.length > 0)
+      .query(`
+        SELECT
+          g.Id as id,
+          g.DailyStatusId as dailyStatusId,
+          d.[Date] as statusDate,
+          g.GuestName as guestName,
+          g.PhoneNumber as phoneNumber,
+          g.Purpose as purpose,
+          g.VisitingRoomNo as visitingRoomNo,
+          ISNULL(CAST(g.RentAmount AS FLOAT), 0) as rentAmount,
+          ISNULL(CAST(g.DepositAmount AS FLOAT), 0) as depositAmount,
+          g.CheckInTime as checkInTime,
+          g.CheckOutTime as checkOutTime,
+          g.ProofUrl as proofUrl,
+          g.PhotoUrl as photoUrl,
+          g.Proof2Url as proof2Url,
+          g.Proof3Url as proof3Url,
+          g.Proof4Url as proof4Url,
+          g.Proof5Url as proof5Url,
+          g.Proof6Url as proof6Url,
+          g.Proof7Url as proof7Url,
+          g.Proof8Url as proof8Url,
+          g.Proof9Url as proof9Url,
+          g.Proof10Url as proof10Url,
+          g.Photo2Url as photo2Url,
+          g.Photo3Url as photo3Url,
+          g.Photo4Url as photo4Url,
+          g.Photo5Url as photo5Url,
+          g.Photo6Url as photo6Url,
+          g.Photo7Url as photo7Url,
+          g.Photo8Url as photo8Url,
+          g.Photo9Url as photo9Url,
+          g.Photo10Url as photo10Url,
+          g.CreatedDate as createdDate,
+          g.UpdatedDate as updatedDate
+        FROM DailyGuestCheckIn g
+        LEFT JOIN DailyRoomStatus d ON d.Id = g.DailyStatusId
+        WHERE
+          CHARINDEX(LOWER(@searchTerm), LOWER(COALESCE(g.GuestName, ''))) > 0
+          OR CHARINDEX(LOWER(@searchTerm), LOWER(COALESCE(g.Purpose, ''))) > 0
+          OR CHARINDEX(LOWER(@roomSearchTerm), LOWER(COALESCE(g.VisitingRoomNo, ''))) > 0
+          OR (
+            @hasPhoneDigits = 1
+            AND CHARINDEX(
+              @phoneDigits,
+              REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(g.PhoneNumber, ''), ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')
+            ) > 0
+          )
+        ORDER BY g.CheckInTime DESC, g.Id DESC
+      `);
+
+    res.json(result.recordset.map(normalizeGuestCheckinFilesForResponse));
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to search guest check-ins', details: error });
+  }
+});
+
 // Get guest check-ins for a daily status
 app.get('/api/daily-status/:id/guest-checkins', async (req: Request, res: Response) => {
   try {

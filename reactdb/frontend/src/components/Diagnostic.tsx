@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { apiService } from '../api';
+import './ManagementStyles.css';
 
 export default function Diagnostic() {
   const [schema, setSchema] = useState<any[]>([]);
@@ -113,8 +114,18 @@ export default function Diagnostic() {
   }
 
   return (
-    <div style={{ padding: 'clamp(12px, 3vw, 20px)', maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
-      <h2 className="section-heading">Diagnostic</h2>
+    <div className="administration-workspace diagnostic-container" style={{ padding: '20px', maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
+      <header className="administration-header">
+        <div>
+          <span className="administration-eyebrow">ADMINISTRATION</span>
+          <h2>System Diagnostic</h2>
+          <p>Review service health, database connectivity, and system metadata.</p>
+        </div>
+        <div className="administration-header-stat">
+          <span>Overall status</span>
+          <strong>{backendStatus === 'connected' && dbStatus === 'connected' ? 'Healthy' : 'Attention'}</strong>
+        </div>
+      </header>
 
       {error && (
         <div style={{ 

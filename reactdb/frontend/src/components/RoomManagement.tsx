@@ -1000,6 +1000,26 @@ export default function RoomManagement(): JSX.Element {
     </div>
   );
 
+  const renderPageHeader = () => (
+    <header className="room-management-page-header">
+      <div>
+        <span className="room-management-eyebrow">PROPERTY OPERATIONS</span>
+        <h1>Room Management</h1>
+        <p>
+          {activeManagementTab === 'details'
+            ? 'Manage rooms, tenant history and rental details.'
+            : activeManagementTab === 'vacancy'
+              ? 'Monitor current occupancy and identify available rooms.'
+              : 'Review room revenue, collections and vacancy trends.'}
+        </p>
+      </div>
+      <span className="room-management-total">
+        <strong>{stats.totalRooms}</strong>
+        <span>Total rooms</span>
+      </span>
+    </header>
+  );
+
   if (loading) {
     return <LoadingSpinner overlay text="Loading room management data" />;
   }
@@ -1007,7 +1027,7 @@ export default function RoomManagement(): JSX.Element {
   if (activeManagementTab === 'vacancy' || activeManagementTab === 'analysis') {
     return (
       <div className="room-management-container">
-        <h2 className="section-heading">Room Management</h2>
+        {renderPageHeader()}
         {renderManagementTabs()}
         <RoomOccupancy
           key={activeManagementTab}
@@ -1020,7 +1040,7 @@ export default function RoomManagement(): JSX.Element {
 
   return (
     <div className="room-management-container">
-      <h2 className="section-heading">Room Management</h2>
+      {renderPageHeader()}
       {renderManagementTabs()}
       {/* Error Message */}
       {error && (

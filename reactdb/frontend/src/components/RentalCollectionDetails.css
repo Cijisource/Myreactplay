@@ -3009,3 +3009,312 @@
 .shop-row:hover {
   background-color: #fed7aa !important;
 }
+
+/* Professional occupied-room rental status */
+.current-month-status-card {
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+
+.current-month-status-card.current-month-highlight {
+  background:
+    radial-gradient(circle at right 12%, rgba(37, 99, 235, 0.07), transparent 28%),
+    #ffffff;
+  border-color: #dbeafe;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.08);
+}
+
+.current-month-status-card.current-month-highlight .current-month-header h3 {
+  color: #0f172a;
+}
+
+.current-month-header {
+  align-items: center;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.current-month-heading {
+  min-width: 0;
+}
+
+.current-month-eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.current-month-header h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.current-month-header p {
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.current-month-header .btn {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.rental-date-filter-bar {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.rental-date-filter-group {
+  min-width: 150px;
+}
+
+.rental-date-filter-group label {
+  color: #64748b;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.rental-date-filter-group input[type="month"],
+.rental-date-filter-group select {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  outline: none;
+}
+
+.rental-date-filter-group input[type="month"]:focus,
+.rental-date-filter-group select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.rental-reset-filter-btn {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.status-badge {
+  min-height: 56px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.status-badge:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06);
+}
+
+.status-badge.paid,
+.status-badge.approved {
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.status-badge.partial {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.status-badge.pending,
+.status-badge.rejected {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.status-badge.merged {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.status-badge.active {
+  border-width: 2px;
+  border-color: currentColor;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.07);
+}
+
+.status-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.status-count {
+  min-width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  font-size: 14px;
+}
+
+.current-month-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.current-month-summary-item {
+  min-height: 76px;
+  justify-content: center;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #2563eb;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.current-month-summary-item span {
+  color: #64748b;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.current-month-summary-item strong {
+  font-size: 19px;
+}
+
+.current-month-summary-item.highlight-received {
+  border-left-color: #16a34a;
+  background: #f8fff9;
+}
+
+.current-month-summary-item.highlight-charges {
+  border-left-color: #d97706;
+  background: #fffaf0;
+}
+
+.current-month-summary-item.highlight-pending-balance {
+  border-left-color: #dc2626;
+  background: #fffafa;
+}
+
+.current-month-table-wrapper {
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.current-month-table.compact-grid thead {
+  background: #1e293b;
+}
+
+.current-month-table.compact-grid th {
+  height: 40px;
+  color: #cbd5e1;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.current-month-table.compact-grid td {
+  border-bottom: 1px solid #eef2f7;
+  color: #334155;
+  font-size: 12px;
+}
+
+.current-month-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+@media (max-width: 900px) {
+  .status-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .current-month-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .current-month-status-card {
+    padding: 12px;
+  }
+
+  .rental-date-filter-bar {
+    align-items: stretch;
+  }
+
+  .rental-date-filter-group,
+  .rental-reset-filter-btn {
+    width: 100%;
+  }
+
+  .status-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .current-month-summary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .current-month-header h3 {
+    font-size: 18px;
+  }
+
+  .current-month-header p {
+    font-size: 13px;
+  }
+
+  .rental-date-filter-group input[type="month"],
+  .rental-date-filter-group select,
+  .rental-reset-filter-btn {
+    font-size: 13px;
+  }
+
+  .status-label {
+    font-size: 10px;
+  }
+
+  .current-month-summary-item strong {
+    font-size: 17px;
+  }
+}

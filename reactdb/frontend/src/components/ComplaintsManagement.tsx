@@ -46,6 +46,7 @@ export const ComplaintsManagement: React.FC = () => {
   const [types, setTypes] = useState<ComplaintType[]>([]);
   const [statuses, setStatuses] = useState<ComplaintStatus[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -86,6 +87,7 @@ export const ComplaintsManagement: React.FC = () => {
   const [filterFromDate, setFilterFromDate] = useState('');
   const [filterToDate, setFilterToDate] = useState('');
   const [previewModal, setPreviewModal] = useState<{ type: 'image' | 'video', url: string } | null>(null);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -153,6 +155,11 @@ export const ComplaintsManagement: React.FC = () => {
 
   const openCreateModal = () => {
     resetForm();
+    const openStatus = statuses.find(status => status.status.toLowerCase() === 'open');
+    setFormData(prev => ({
+      ...prev,
+      complaintStatusId: openStatus?.id.toString() || ''
+    }));
     setShowFormModal(true);
   };
 
@@ -210,6 +217,12 @@ export const ComplaintsManagement: React.FC = () => {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.roomId || !formData.complaintTypeId || !formData.complaintStatusId || !formData.description.trim()) {
+      setError('Please complete the room, complaint type, status, and description fields.');
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       let proof1Url = formData.proof1Url;
       let proof2Url = formData.proof2Url;
@@ -298,6 +311,8 @@ export const ComplaintsManagement: React.FC = () => {
       const errorMsg = err instanceof Error ? err.message : String(err);
       setError(editingComplaintId ? `Failed to update complaint: ${errorMsg}` : `Failed to create complaint: ${errorMsg}`);
       console.error('[Form] Error:', err);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -335,7 +350,8 @@ export const ComplaintsManagement: React.FC = () => {
       const matchesSearch = 
         complaint.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
         complaint.roomNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        complaint.complaintTypeName.toLowerCase().includes(searchTerm.toLowerCase());
+        complaint.complaintTypeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        complaint.complaintStatusName.toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesRoom = !filterRoomId || complaint.roomId.toString() === filterRoomId;
       const matchesType = !filterTypeId || complaint.complaintTypeId.toString() === filterTypeId;
@@ -349,6 +365,32 @@ export const ComplaintsManagement: React.FC = () => {
              matchesFromDate && matchesToDate;
     });
   }, [complaints, searchTerm, filterRoomId, filterTypeId, filterStatusId, filterFromDate, filterToDate]);
+
+  const searchSuggestions = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return [];
+
+    const suggestions = new Map<string, { label: string; value: string; type: string }>();
+
+    const addSuggestion = (label: string, value: string, type: string) => {
+      const key = `${type}:${value}`.toLowerCase();
+      if (label.toLowerCase().includes(term) && !suggestions.has(key)) {
+        suggestions.set(key, { label, value, type });
+      }
+    };
+
+    rooms.forEach(room => addSuggestion(`Room ${room.number}`, room.number, 'Room'));
+    types.forEach(type => addSuggestion(type.type, type.type, 'Type'));
+    statuses.forEach(status => addSuggestion(status.status, status.status, 'Status'));
+    complaints.forEach(complaint => {
+      const description = complaint.description.trim();
+      if (description) {
+        addSuggestion(description, description, 'Complaint');
+      }
+    });
+
+    return Array.from(suggestions.values()).slice(0, 8);
+  }, [searchTerm, rooms, types, statuses, complaints]);
 
   const stats = useMemo(() => ({
     total: complaints.length,
@@ -373,6 +415,7 @@ export const ComplaintsManagement: React.FC = () => {
 
   const clearFilters = () => {
     setSearchTerm('');
+    setShowSearchSuggestions(false);
     setFilterRoomId('');
     setFilterTypeId('');
     setFilterStatusId('');
@@ -398,9 +441,14 @@ export const ComplaintsManagement: React.FC = () => {
       )}
 
       <div className="complaints-header">
-        <h2>Complaints Management</h2>
+        <div className="complaints-header-copy">
+          <span className="complaints-header-eyebrow">SERVICE OPERATIONS</span>
+          <h2>Complaints Management</h2>
+          <p>Track, resolve and review tenant complaints in one workspace.</p>
+        </div>
         <button className="btn-primary" onClick={openCreateModal}>
-          ➕ Create New Complaint
+          <span className="complaints-add-icon" aria-hidden="true">+</span>
+          Create Complaint
         </button>
       </div>
       <div className="complaints-stats">
@@ -433,13 +481,80 @@ export const ComplaintsManagement: React.FC = () => {
         </div>
 
         <div className="search-bar">
-          <input
-            type="text"
-            placeholder="Search by description, room, or type..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-input"
-          />
+          <div className="complaints-search-wrapper">
+            <svg className="complaints-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6" />
+              <path d="m16 16 4 4" />
+            </svg>
+            <input
+              type="search"
+              placeholder="Search by description, room, type or status..."
+              value={searchTerm}
+              onFocus={() => setShowSearchSuggestions(true)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setShowSearchSuggestions(true);
+              }}
+              onBlur={() => {
+                window.setTimeout(() => setShowSearchSuggestions(false), 120);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setShowSearchSuggestions(false);
+                if (e.key === 'Enter' && searchSuggestions.length > 0) {
+                  setSearchTerm(searchSuggestions[0].value);
+                  setShowSearchSuggestions(false);
+                }
+              }}
+              className="search-input"
+              role="combobox"
+              aria-expanded={showSearchSuggestions && searchSuggestions.length > 0}
+              aria-controls="complaints-search-suggestions"
+              autoComplete="off"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                className="complaints-search-clear"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchTerm('');
+                  setShowSearchSuggestions(false);
+                }}
+                aria-label="Clear search"
+              >
+                ×
+              </button>
+            )}
+            {showSearchSuggestions && searchSuggestions.length > 0 && (
+              <div
+                id="complaints-search-suggestions"
+                className="complaints-search-suggestions"
+                role="listbox"
+              >
+                {searchSuggestions.map((suggestion) => (
+                  <button
+                    type="button"
+                    key={`${suggestion.type}:${suggestion.value}`}
+                    className="complaints-search-suggestion"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setSearchTerm(suggestion.value);
+                      setShowSearchSuggestions(false);
+                    }}
+                    role="option"
+                  >
+                    <span className={`suggestion-icon suggestion-${suggestion.type.toLowerCase()}`} aria-hidden="true">
+                      {suggestion.type === 'Room' ? 'R' : suggestion.type === 'Type' ? 'T' : suggestion.type === 'Status' ? 'S' : 'C'}
+                    </span>
+                    <span className="suggestion-copy">
+                      <strong>{suggestion.label}</strong>
+                      <small>{suggestion.type}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="filters-grid">
@@ -532,8 +647,9 @@ export const ComplaintsManagement: React.FC = () => {
                           className="proof-link"
                           onClick={() => setPreviewModal({ type: 'image', url: complaint.proof1Url as string })}
                           title="Preview Proof 1"
+                          aria-label="Preview proof 1"
                         >
-                          📷
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         </button>
                       )}
                       {complaint.proof2Url && (
@@ -541,8 +657,9 @@ export const ComplaintsManagement: React.FC = () => {
                           className="proof-link"
                           onClick={() => setPreviewModal({ type: 'image', url: complaint.proof2Url as string })}
                           title="Preview Proof 2"
+                          aria-label="Preview proof 2"
                         >
-                          📷
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         </button>
                       )}
                       {complaint.videoUrl && (
@@ -550,8 +667,9 @@ export const ComplaintsManagement: React.FC = () => {
                           className="proof-link"
                           onClick={() => setPreviewModal({ type: 'video', url: complaint.videoUrl as string })}
                           title="Preview Video"
+                          aria-label="Preview video"
                         >
-                          🎥
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
                         </button>
                       )}
                     </div>
@@ -561,15 +679,17 @@ export const ComplaintsManagement: React.FC = () => {
                       className="btn-action btn-edit"
                       onClick={() => openEditModal(complaint)}
                       title="Edit complaint"
+                      aria-label={`Edit complaint ${complaint.id}`}
                     >
-                      ✏️
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
                     </button>
                     <button
                       className="btn-action btn-delete"
                       onClick={() => handleDelete(complaint.id)}
                       title="Delete complaint"
+                      aria-label={`Delete complaint ${complaint.id}`}
                     >
-                      🗑️
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
                     </button>
                   </td>
                 </tr>
@@ -604,211 +724,162 @@ export const ComplaintsManagement: React.FC = () => {
       </div>
 
       {showFormModal && (
-        <div className="modal-overlay" onClick={() => setShowFormModal(false)}>
+        <div className="modal-overlay" onClick={() => { if (!isSubmitting) setShowFormModal(false); }}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editingComplaintId ? 'Edit Complaint' : 'Create New Complaint'}</h3>
-              <button className="modal-close" onClick={() => setShowFormModal(false)}>✕</button>
+              <div className="complaint-modal-heading">
+                <span className="complaint-modal-eyebrow">{editingComplaintId ? 'COMPLAINT RECORD' : 'NEW SERVICE REQUEST'}</span>
+                <h3>{editingComplaintId ? 'Edit Complaint' : 'Create Complaint'}</h3>
+                <p>{editingComplaintId ? 'Update the complaint status and resolution details.' : 'Record the issue and add supporting evidence.'}</p>
+              </div>
+              <button
+                className="modal-close"
+                onClick={() => setShowFormModal(false)}
+                aria-label="Close complaint form"
+                disabled={isSubmitting}
+              >
+                ×
+              </button>
             </div>
             
             <form onSubmit={handleFormSubmit} className="complaint-form">
-              <div className="form-grid">
-                <SearchableDropdown
-                  label="Room"
-                  value={formData.roomId ? parseInt(formData.roomId) : null}
-                  onChange={(option) => setFormData(prev => ({ ...prev, roomId: option.id.toString() }))}
-                  options={roomOptions}
-                  placeholder="Select a room"
-                />
+              <section className="complaint-form-section">
+                <div className="complaint-section-heading">
+                  <span>1</span>
+                  <div>
+                    <h4>Complaint Details</h4>
+                    <p>Select the location and classify the issue.</p>
+                  </div>
+                </div>
+                <div className="form-grid complaint-primary-grid">
+                  <SearchableDropdown
+                    label="Room *"
+                    value={formData.roomId ? parseInt(formData.roomId) : null}
+                    onChange={(option) => setFormData(prev => ({ ...prev, roomId: option.id.toString() }))}
+                    options={roomOptions}
+                    placeholder="Select a room"
+                  />
+                  <SearchableDropdown
+                    label="Complaint Type *"
+                    value={formData.complaintTypeId ? parseInt(formData.complaintTypeId) : null}
+                    onChange={(option) => setFormData(prev => ({ ...prev, complaintTypeId: option.id.toString() }))}
+                    options={typeOptions}
+                    placeholder="Select type"
+                  />
+                  <SearchableDropdown
+                    label="Status *"
+                    value={formData.complaintStatusId ? parseInt(formData.complaintStatusId) : null}
+                    onChange={(option) => setFormData(prev => ({ ...prev, complaintStatusId: option.id.toString() }))}
+                    options={statusOptions}
+                    placeholder="Select status"
+                  />
+                </div>
 
-                <SearchableDropdown
-                  label="Complaint Type"
-                  value={formData.complaintTypeId ? parseInt(formData.complaintTypeId) : null}
-                  onChange={(option) => setFormData(prev => ({ ...prev, complaintTypeId: option.id.toString() }))}
-                  options={typeOptions}
-                  placeholder="Select type"
-                />
-
-                <SearchableDropdown
-                  label="Status"
-                  value={formData.complaintStatusId ? parseInt(formData.complaintStatusId) : null}
-                  onChange={(option) => setFormData(prev => ({ ...prev, complaintStatusId: option.id.toString() }))}
-                  options={statusOptions}
-                  placeholder="Select status"
-                />
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="description">Description *</label>
-                <textarea
-                  id="description"
-                  name="description"
-                  value={formData.description}
-                  onChange={handleFormChange}
-                  placeholder="Enter detailed complaint description"
-                  rows={4}
-                  required
-                />
-              </div>
-
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="charges">Charges ($)</label>
-                  <input
-                    type="number"
-                    id="charges"
-                    name="charges"
-                    value={formData.charges}
+                <div className="form-group full-width">
+                  <label htmlFor="description">Description <span className="required-mark">*</span></label>
+                  <textarea
+                    id="description"
+                    name="description"
+                    value={formData.description}
                     onChange={handleFormChange}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
+                    placeholder="Describe the issue, location, and any immediate concerns..."
+                    rows={4}
+                    required
                   />
+                  <span className="field-hint">Be specific so maintenance teams can take the correct action.</span>
                 </div>
+              </section>
 
-                <div className="form-group">
-                  <label htmlFor="closedDate">Closed Date</label>
-                  <input
-                    type="date"
-                    id="closedDate"
-                    name="closedDate"
-                    value={formData.closedDate}
-                    onChange={handleFormChange}
-                  />
+              {editingComplaintId && (
+                <section className="complaint-form-section">
+                  <div className="complaint-section-heading">
+                    <span>2</span>
+                    <div>
+                      <h4>Resolution & Charges</h4>
+                      <p>Record closure and billing information.</p>
+                    </div>
+                  </div>
+                  <div className="form-grid">
+                    <div className="form-group">
+                      <label htmlFor="charges">Charges ($)</label>
+                      <input type="number" id="charges" name="charges" value={formData.charges} onChange={handleFormChange} placeholder="0.00" step="0.01" min="0" />
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="closedDate">Closed Date</label>
+                      <input type="date" id="closedDate" name="closedDate" value={formData.closedDate} onChange={handleFormChange} />
+                    </div>
+                  </div>
+                  <div className="form-group full-width">
+                    <label htmlFor="chargesDetails">Charges Details</label>
+                    <textarea id="chargesDetails" name="chargesDetails" value={formData.chargesDetails} onChange={handleFormChange} placeholder="Explain any charges applied" rows={2} />
+                  </div>
+                  <div className="form-group full-width">
+                    <label htmlFor="closureComments">Closure Comments</label>
+                    <textarea id="closureComments" name="closureComments" value={formData.closureComments} onChange={handleFormChange} placeholder="Summarize the action taken and final outcome" rows={2} />
+                  </div>
+                </section>
+              )}
+
+              <section className="complaint-form-section">
+                <div className="complaint-section-heading">
+                  <span>{editingComplaintId ? '3' : '2'}</span>
+                  <div>
+                    <h4>Supporting Evidence</h4>
+                    <p>Optional — attach photos or a short video.</p>
+                  </div>
                 </div>
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="chargesDetails">Charges Details</label>
-                <textarea
-                  id="chargesDetails"
-                  name="chargesDetails"
-                  value={formData.chargesDetails}
-                  onChange={handleFormChange}
-                  placeholder="Enter details about charges"
-                  rows={2}
-                />
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="closureComments">Closure Comments</label>
-                <textarea
-                  id="closureComments"
-                  name="closureComments"
-                  value={formData.closureComments}
-                  onChange={handleFormChange}
-                  placeholder="Enter closure comments if complaint is closed"
-                  rows={2}
-                />
-              </div>
-
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="proof1">Proof 1 (Image)</label>
-                  <input
-                    type="file"
-                    id="proof1"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      console.log('proof1 input changed, file:', file);
-                      handleFileChange('proof1', file || null);
-                    }}
-                  />
-                  {selectedFiles.proof1 && (
-                    <div style={{ color: 'blue', fontSize: '12px', marginTop: '4px' }}>
-                      Selected: {selectedFiles.proof1.name}
+                <div className="complaint-upload-grid">
+                  {([
+                    ['proof1', 'proof1Url', 'Proof 1', 'Image'],
+                    ['proof2', 'proof2Url', 'Proof 2', 'Image'],
+                    ['video', 'videoUrl', 'Video', 'Video']
+                  ] as const).map(([field, urlField, label, type]) => (
+                    <div className="complaint-upload-card" key={field}>
+                      <label htmlFor={field}>{label}</label>
+                      <input
+                        type="file"
+                        id={field}
+                        accept={type === 'Image' ? 'image/*' : 'video/*'}
+                        onChange={(e) => handleFileChange(field, e.target.files?.[0] || null)}
+                      />
+                      {selectedFiles[field] ? (
+                        <div className="complaint-selected-file">
+                          {type === 'Image' && filePreview[field] ? (
+                            <img src={filePreview[field] as string} alt={`${label} preview`} />
+                          ) : type === 'Video' && filePreview[field] ? (
+                            <video src={filePreview[field] as string} controls />
+                          ) : null}
+                          <span>{selectedFiles[field]?.name}</span>
+                        </div>
+                      ) : formData[urlField] ? (
+                        <div className="complaint-selected-file existing">
+                          {type === 'Image' ? (
+                            <img src={getComplaintFileUrl(formData[urlField])} alt={label} />
+                          ) : (
+                            <video src={getComplaintFileUrl(formData[urlField])} controls />
+                          )}
+                          <span>Existing attachment</span>
+                        </div>
+                      ) : (
+                        <label className="complaint-upload-placeholder" htmlFor={field}>
+                          <span>{type === 'Image' ? 'Add image' : 'Add video'}</span>
+                          <small>Choose file</small>
+                        </label>
+                      )}
                     </div>
-                  )}
-                  {filePreview.proof1 && (
-                    <div className="file-preview" style={{ border: '2px solid green' }}>
-                      <img src={filePreview.proof1} alt="Proof 1 preview" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'green' }}>Preview loaded</p>
-                    </div>
-                  )}
-                  {formData.proof1Url && !filePreview.proof1 && (
-                    <div className="file-preview" style={{ border: '2px solid blue' }}>
-                      <img src={getComplaintFileUrl(formData.proof1Url)} alt="Proof 1" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'blue' }}>Existing file: {formData.proof1Url}</p>
-                    </div>
-                  )}
+                  ))}
                 </div>
-
-                <div className="form-group">
-                  <label htmlFor="proof2">Proof 2 (Image)</label>
-                  <input
-                    type="file"
-                    id="proof2"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      console.log('proof2 input changed, file:', file);
-                      handleFileChange('proof2', file || null);
-                    }}
-                  />
-                  {selectedFiles.proof2 && (
-                    <div style={{ color: 'blue', fontSize: '12px', marginTop: '4px' }}>
-                      Selected: {selectedFiles.proof2.name}
-                    </div>
-                  )}
-                  {filePreview.proof2 && (
-                    <div className="file-preview" style={{ border: '2px solid green' }}>
-                      <img src={filePreview.proof2} alt="Proof 2 preview" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'green' }}>Preview loaded</p>
-                    </div>
-                  )}
-                  {formData.proof2Url && !filePreview.proof2 && (
-                    <div className="file-preview" style={{ border: '2px solid blue' }}>
-                      <img src={getComplaintFileUrl(formData.proof2Url)} alt="Proof 2" style={{ maxWidth: '100px', maxHeight: '100px' }} />
-                      <p style={{ fontSize: '11px', color: 'blue' }}>Existing file: {formData.proof2Url}</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="video">Video</label>
-                  <input
-                    type="file"
-                    id="video"
-                    accept="video/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      console.log('video input changed, file:', file);
-                      handleFileChange('video', file || null);
-                    }}
-                  />
-                  {selectedFiles.video && (
-                    <div style={{ color: 'blue', fontSize: '12px', marginTop: '4px' }}>
-                      Selected: {selectedFiles.video.name}
-                    </div>
-                  )}
-                  {filePreview.video && (
-                    <div className="file-preview" style={{ border: '2px solid green' }}>
-                      <video style={{ maxWidth: '100px', maxHeight: '100px' }} controls>
-                        <source src={filePreview.video} />
-                      </video>
-                      <p style={{ fontSize: '11px', color: 'green' }}>Preview loaded</p>
-                    </div>
-                  )}
-                  {formData.videoUrl && !filePreview.video && (
-                    <div className="file-preview" style={{ border: '2px solid blue' }}>
-                      <video style={{ maxWidth: '100px', maxHeight: '100px' }} controls>
-                        <source src={getComplaintFileUrl(formData.videoUrl)} />
-                      </video>
-                      <p style={{ fontSize: '11px', color: 'blue' }}>Existing file: {formData.videoUrl}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
+              </section>
 
               <div className="form-actions">
-                <button type="submit" className="btn-submit">
-                  {editingComplaintId ? 'Update Complaint' : 'Create Complaint'}
+                <button type="submit" className="btn-submit" disabled={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : (editingComplaintId ? 'Update Complaint' : 'Create Complaint')}
                 </button>
                 <button
                   type="button"
                   className="btn-cancel"
                   onClick={() => setShowFormModal(false)}
+                  disabled={isSubmitting}
                 >
                   Cancel
                 </button>
@@ -819,23 +890,38 @@ export const ComplaintsManagement: React.FC = () => {
       )}
 
       {previewModal && (
-        <div className="modal-overlay" onClick={() => setPreviewModal(null)}>
-          <div className="modal-content preview-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{previewModal.type === 'image' ? 'Image Preview' : 'Video Preview'}</h3>
-              <button className="modal-close" onClick={() => setPreviewModal(null)}>✕</button>
+        <div className={`modal-overlay preview-overlay ${previewModal.type === 'video' ? 'video-preview-overlay' : ''}`} onClick={() => setPreviewModal(null)}>
+          <div className={`modal-content preview-modal ${previewModal.type === 'video' ? 'video-preview-modal' : ''}`} onClick={e => e.stopPropagation()}>
+            <div className="modal-header preview-modal-header">
+              <div className="preview-modal-title">
+                <span className="preview-modal-icon" aria-hidden="true">
+                  {previewModal.type === 'video' ? (
+                    <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" /><circle cx="12" cy="13" r="3.5" /></svg>
+                  )}
+                </span>
+                <div>
+                  <span className="preview-modal-eyebrow">COMPLAINT ATTACHMENT</span>
+                  <h3>{previewModal.type === 'image' ? 'Image Preview' : 'Video Preview'}</h3>
+                </div>
+              </div>
+              <button className="modal-close" onClick={() => setPreviewModal(null)} aria-label="Close preview">×</button>
             </div>
-            <div className="preview-container">
+            <div className={`preview-container ${previewModal.type === 'video' ? 'video-preview-container' : ''}`}>
               {previewModal.type === 'image' ? (
                 <img src={getComplaintFileUrl(previewModal.url)} alt="Preview" style={{ maxWidth: '100%', maxHeight: '70vh' }} />
               ) : (
-                <video style={{ maxWidth: '100%', maxHeight: '70vh' }} controls>
+                <video className="professional-video-player" controls controlsList="nodownload noplaybackrate" preload="metadata" playsInline>
                   <source src={getComplaintFileUrl(previewModal.url)} />
+                  Your browser does not support video playback.
                 </video>
               )}
             </div>
-            <div style={{ marginTop: '16px', textAlign: 'center' }}>
-              <a href={getComplaintFileUrl(previewModal.url)} download target="_blank" rel="noopener noreferrer" className="btn-primary">
+            <div className="preview-modal-footer">
+              <span className="preview-file-type">{previewModal.type === 'video' ? 'MP4 / Complaint Video' : 'Complaint Image'}</span>
+              <a href={getComplaintFileUrl(previewModal.url)} download target="_blank" rel="noopener noreferrer" className="preview-download-button">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
                 Download
               </a>
             </div>
