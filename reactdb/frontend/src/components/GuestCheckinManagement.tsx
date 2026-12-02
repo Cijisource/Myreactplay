@@ -342,7 +342,7 @@ const getDateInputValue = (date: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
-const getGuestCheckinCacheKey = (mode: 'daily' | 'weekly' | 'monthly', date: string): string =>
+const getGuestCheckinCacheKey = (mode: 'daily' | 'weekly' | 'monthly' | 'yearly', date: string): string =>
   `${guestCheckinEntriesCachePrefix}:${mode}:${date}`;
 
 const readGuestCheckinCache = <T,>(key: string): T | null => {
@@ -574,7 +574,7 @@ export default function GuestCheckinManagement() {
   const [statuses, setStatuses] = useState<DailyStatus[]>(() => readGuestCheckinCache<DailyStatus[]>(guestCheckinStatusesCacheKey) || []);
   const [rooms, setRooms] = useState<Room[]>(() => readGuestCheckinCache<Room[]>(guestCheckinRoomsCacheKey) || []);
   const [selectedDate, setSelectedDate] = useState<string>(initialDate);
-  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
+  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [showAddGuestForm, setShowAddGuestForm] = useState(false);
   const [guestCheckins, setGuestCheckins] = useState<GuestCheckIn[]>(() =>
     readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate)) || []
@@ -598,6 +598,7 @@ export default function GuestCheckinManagement() {
   const [collapsedGuestIds, setCollapsedGuestIds] = useState<Record<number, boolean>>({});
   const [guestCardTabs, setGuestCardTabs] = useState<Record<number, 'overview' | 'documents'>>({});
   const [phoneValidationTriggered, setPhoneValidationTriggered] = useState(false);
+  const [stayMeterNow, setStayMeterNow] = useState(() => Date.now());
 
   const [formData, setFormData] = useState({
     guestName: '',
@@ -948,56 +949,26 @@ export default function GuestCheckinManagement() {
     }
   };
 
-  const fetchConsolidatedGuestCheckins = async (mode: 'weekly' | 'monthly') => {
+  const fetchConsolidatedGuestCheckins = async (mode: 'weekly' | 'monthly' | 'yearly') => {
     if (!selectedDate) {
       setGuestCheckins([]);
       return;
     }
 
     const baseDate = parseDateOnly(selectedDate);
-    let start = new Date(baseDate);
-    let end = new Date(baseDate);
+    let start: Date;
+    let end: Date;
 
     if (mode === 'weekly') {
       const weekRange = getWeekRangeForDate(baseDate);
       start = weekRange.weekStart;
       end = weekRange.weekEnd;
+    } else if (mode === 'yearly') {
+      start = new Date(baseDate.getFullYear(), 0, 1);
+      end = new Date(baseDate.getFullYear(), 11, 31, 23, 59, 59, 999);
     } else {
-      start.setDate(1);
-      end.setMonth(baseDate.getMonth() + 1, 0);
-      start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
-    }
-
-    if (mode === 'weekly') {
-      const targetStatuses = statuses.filter(s => {
-        const d = parseDateOnly(s.date);
-        return d >= start && d <= end;
-      });
-
-      try {
-        setLoading(true);
-        setError(null);
-
-        const responses = await Promise.all(
-          targetStatuses.map(async (s) => {
-            const response = await apiService.getDailyGuestCheckins(s.id);
-            const rows: GuestCheckIn[] = Array.isArray(response.data) ? response.data : [];
-            return rows.map(row => ({ ...row, statusDate: s.date }));
-          })
-        );
-
-        const merged = responses.flat().sort(
-          (a, b) => new Date(b.checkInTime).getTime() - new Date(a.checkInTime).getTime()
-        );
-        setGuestCheckins(merged);
-        writeGuestCheckinCache(getGuestCheckinCacheKey('weekly', selectedDate), merged);
-      } catch (err) {
-        setError(getErrorMessage(err, 'Failed to load weekly consolidated guest check-ins'));
-      } finally {
-        setLoading(false);
-      }
-      return;
+      start = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1);
+      end = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0, 23, 59, 59, 999);
     }
 
     const targetStatuses = statuses.filter(s => {
@@ -1022,7 +993,7 @@ export default function GuestCheckinManagement() {
       );
       setGuestCheckins(merged);
       setPreviousGuestHistory((previous) => mergeGuestHistory(previous, merged));
-      writeGuestCheckinCache(getGuestCheckinCacheKey('monthly', selectedDate), merged);
+      writeGuestCheckinCache(getGuestCheckinCacheKey(mode, selectedDate), merged);
     } catch (err) {
       setError(getErrorMessage(err, `Failed to load ${mode} consolidated guest check-ins`));
     } finally {
@@ -1098,6 +1069,7 @@ export default function GuestCheckinManagement() {
     const today = new Date();
     const todayValue = getDateInputValue(today);
     const firstOfMonth = getFirstDayOfMonthForDate(today);
+    const firstOfYear = `${today.getFullYear()}-01-01`;
 
     if (viewMode === 'daily') {
       setSelectedDate((prev) => prev || todayValue);
@@ -1106,6 +1078,8 @@ export default function GuestCheckinManagement() {
       setSelectedDate((prev) => prev || todayValue);
     } else if (viewMode === 'monthly') {
       setSelectedDate((prev) => prev || firstOfMonth);
+    } else if (viewMode === 'yearly') {
+      setSelectedDate((prev) => prev || firstOfYear);
     }
   }, [viewMode]);
 
@@ -1325,6 +1299,16 @@ export default function GuestCheckinManagement() {
     return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
   };
 
+  const getGuestStayDays = (guest: GuestCheckIn): number => {
+    const checkInTime = new Date(guest.checkInTime).getTime();
+    const endTime = guest.checkOutTime ? new Date(guest.checkOutTime).getTime() : stayMeterNow;
+    if (!Number.isFinite(checkInTime) || !Number.isFinite(endTime) || endTime < checkInTime) {
+      return 0;
+    }
+
+    return Math.max(1, Math.ceil((endTime - checkInTime) / (1000 * 60 * 60 * 24)));
+  };
+
   const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
     if (!baseDailyRent || baseDailyRent < 0) {
       return 0;
@@ -1372,6 +1356,11 @@ export default function GuestCheckinManagement() {
 
     await refreshGuestSearchResults();
   };
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setStayMeterNow(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const handleCheckout = async (guest: GuestCheckIn) => {
     if (!guest.dailyStatusId) {
@@ -1637,30 +1626,47 @@ export default function GuestCheckinManagement() {
               className="sort-select"
               value={viewMode}
               onChange={(e) => {
-                const nextMode = e.target.value as 'daily' | 'weekly' | 'monthly';
+                const nextMode = e.target.value as 'daily' | 'weekly' | 'monthly' | 'yearly';
                 setViewMode(nextMode);
                 if (nextMode !== 'daily') {
                   setShowAddGuestForm(false);
+                }
+                if (nextMode === 'yearly') {
+                  setSelectedDate(`${selectedDate.slice(0, 4)}-01-01`);
+                } else if (nextMode === 'monthly') {
+                  setSelectedDate(`${selectedDate.slice(0, 7)}-01`);
                 }
               }}
             >
               <option value="daily">Daily View</option>
               <option value="weekly">Weekly Consolidated</option>
               <option value="monthly">Monthly Consolidated</option>
+              <option value="yearly">Yearly Consolidated</option>
             </select>
           </label>
 
           <label className="guest-checkin-filter-label">
-            <span>{viewMode === 'daily' ? 'Date' : viewMode === 'monthly' ? 'Month' : 'Week'}</span>
+            <span>
+              {viewMode === 'daily' ? 'Date' : viewMode === 'monthly' ? 'Month' : viewMode === 'yearly' ? 'Year' : 'Week'}
+            </span>
             <input
-              type={viewMode === 'monthly' ? 'month' : 'date'}
+              type={viewMode === 'monthly' ? 'month' : viewMode === 'yearly' ? 'number' : 'date'}
               className="sort-select"
-              value={viewMode === 'monthly' ? selectedDate.slice(0, 7) : selectedDate}
+              value={viewMode === 'monthly'
+                ? selectedDate.slice(0, 7)
+                : viewMode === 'yearly'
+                  ? selectedDate.slice(0, 4)
+                  : selectedDate}
+              min={viewMode === 'yearly' ? '1900' : undefined}
+              max={viewMode === 'yearly' ? '9999' : undefined}
+              step={viewMode === 'yearly' ? '1' : undefined}
               onChange={(e) => {
                 const selectedValue = e.target.value;
                 const nextDate = viewMode === 'monthly'
                   ? (selectedValue ? `${selectedValue}-01` : '')
-                  : selectedValue;
+                  : viewMode === 'yearly'
+                    ? (/^\d{4}$/.test(selectedValue) ? `${selectedValue}-01-01` : '')
+                    : selectedValue;
                 setSelectedDate(nextDate);
                 if (showAddGuestForm) {
                   setFormData((prev) => ({ ...prev, checkInDate: nextDate }));
@@ -1721,12 +1727,13 @@ export default function GuestCheckinManagement() {
         </button>
       </div>
 
-      {selectedStatus && (
+      {(selectedStatus || viewMode !== 'daily') && (
         <div className="filter-info guest-checkin-filter-info guest-checkin-status-bar">
           <p>
-            {viewMode === 'daily' && `Managing guest entries for ${new Date(selectedStatus.date).toLocaleDateString()}`}
-            {viewMode === 'weekly' && `Weekly consolidated view around ${new Date(selectedStatus.date).toLocaleDateString()}`}
-            {viewMode === 'monthly' && `Monthly consolidated view for ${new Date(selectedStatus.date).toLocaleDateString()}`}
+            {viewMode === 'daily' && selectedStatus && `Managing guest entries for ${new Date(selectedStatus.date).toLocaleDateString()}`}
+            {viewMode === 'weekly' && `Weekly consolidated view around ${new Date(selectedDate).toLocaleDateString()}`}
+            {viewMode === 'monthly' && `Monthly consolidated view for ${new Date(`${selectedDate.slice(0, 7)}-02`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
+            {viewMode === 'yearly' && `Yearly consolidated view for ${selectedDate.slice(0, 4)}`}
           </p>
           <p>
             {phoneFilter.trim()
@@ -2014,6 +2021,7 @@ export default function GuestCheckinManagement() {
               const isCheckedOut = Boolean(guest.checkOutTime);
               const isCollapsed = collapsedGuestIds[guest.id] ?? true;
               const isFirstCheckedOut = isCheckedOut && !groupedGuests[index - 1]?.checkOutTime;
+              const stayDays = getGuestStayDays(guest);
               return (
                 <Fragment key={guest.id}>
                   {index === 0 && (
@@ -2067,6 +2075,20 @@ export default function GuestCheckinManagement() {
                           <span aria-hidden="true">◷</span>
                           Check-in: {new Date(guest.checkInTime).toLocaleString()}
                         </span>
+                        <div className="guest-summary-stay">
+                          <span
+                            className="guest-stay-battery"
+                            role="img"
+                            aria-label={`Stayed ${stayDays} day${stayDays === 1 ? '' : 's'}`}
+                            title={`${stayDays} day${stayDays === 1 ? '' : 's'} stayed`}
+                          >
+                            <span
+                              className="guest-stay-battery-fill"
+                              style={{ width: `${Math.min(stayDays, 7) / 7 * 100}%` }}
+                            />
+                          </span>
+                          <strong>{stayDays} day{stayDays === 1 ? '' : 's'}</strong>
+                        </div>
                       </div>
                     </div>
                     <div className="item-actions">
