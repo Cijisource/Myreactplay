@@ -38,6 +38,7 @@ interface RoomMonthlyEbRecord {
   unitsConsumed: number;
   unitRate: number;
   totalAmount: number;
+  activeTenants?: string[];
   tenants: TenantSplit[];
 }
 
@@ -102,21 +103,16 @@ export default function RoomMonthlyEbReportTable({ selectedMonth, roomOptions, r
     fetchReport();
   }, [parsedMonth.year, parsedMonth.month, selectedRoomId, refreshKey]);
 
-  const formatDate = (value: string | null): string => {
-    if (!value) {
-      return '-';
-    }
-
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
-  };
-
   const getActiveTenants = (tenants: TenantSplit[]): string => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     const activeNames = tenants
       .filter((tenant) => {
+        if (tenant.tenantId <= 0 || tenant.status?.toLowerCase() === 'consumption') {
+          return false;
+        }
+
         if (!tenant.checkOutDate) {
           return true;
         }
@@ -172,16 +168,21 @@ export default function RoomMonthlyEbReportTable({ selectedMonth, roomOptions, r
   };
 
   const renderRecordCard = (record: RoomMonthlyEbRecord, isShop: boolean): JSX.Element => {
-    const activeTenants = getActiveTenants(record.tenants);
+    const tenantDetails = record.tenants.filter(
+      (tenant) => tenant.tenantId > 0 && tenant.status?.toLowerCase() !== 'consumption'
+    );
+    const activeTenants = record.activeTenants
+      ? record.activeTenants.join(', ')
+      : getActiveTenants(tenantDetails);
     const hasConsumptionCharge = Number(record.totalAmount || 0) > 0;
-    const activeTenantLabel = activeTenants || (hasConsumptionCharge ? 'Consumption screen' : 'Vacant');
-    const isVacant = !hasConsumptionCharge && activeTenantLabel === 'Vacant';
+    const activeTenantLabel = activeTenants || (hasConsumptionCharge ? 'No active tenant' : 'Vacant');
+    const isVacant = !activeTenants && !hasConsumptionCharge;
     const isExpanded = Boolean(expandedRoomIds[record.serviceConsumptionId]);
 
     return (
       <div
         key={record.serviceConsumptionId}
-        className={`eb-report-card ${isShop ? 'eb-report-card-shop' : 'eb-report-card-residential'} ${record.tenants.length === 0 ? 'eb-report-card-vacant' : ''} ${isExpanded ? 'eb-report-card-expanded' : 'eb-report-card-collapsed'}`}
+        className={`eb-report-card ${isShop ? 'eb-report-card-shop' : 'eb-report-card-residential'} ${isVacant ? 'eb-report-card-vacant' : ''} ${isExpanded ? 'eb-report-card-expanded' : 'eb-report-card-collapsed'}`}
         onClick={() => toggleRoomDetails(record.serviceConsumptionId)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -194,22 +195,36 @@ export default function RoomMonthlyEbReportTable({ selectedMonth, roomOptions, r
         aria-expanded={isExpanded}
       >
         <div className="eb-report-card-head">
-          <div>
-            <strong>Room {record.roomNumber}</strong>
+          <div className="eb-report-room-summary">
+            <div className="eb-report-room-title">
+              <span className="eb-report-room-label">Room</span>
+              <strong>{record.roomNumber}</strong>
+            </div>
             <span className={`eb-report-category-badge ${isShop ? 'eb-report-category-shop' : 'eb-report-category-residential'}`}>
               {isShop ? 'Shop' : 'Residential'}
             </span>
-            {' - '}{record.serviceName}
-            <div className={`eb-report-active-tenant ${isVacant ? 'eb-report-active-tenant-vacant' : ''}`}>
-              Active Tenant: {activeTenantLabel}
+            <span className="eb-report-service-name">{record.serviceName}</span>
+            <div className={`eb-report-active-tenant ${activeTenants ? 'has-active-tenant' : 'no-active-tenant'}`}>
+              <span>Active Tenant</span>
+              <strong>{activeTenantLabel}</strong>
+            </div>
+            <div className="eb-report-total">
+              <span>Total</span>
+              <strong>₹{Number(record.totalAmount || 0).toFixed(2)}</strong>
             </div>
             {record.tenants.length === 0 && (
               <span className="eb-report-vacant-badge">Vacant</span>
             )}
           </div>
           <div className="eb-report-card-toggle">
-            <span>Meter: {record.meterNo}</span>
-            <span className="eb-report-card-expand-indicator">{isExpanded ? 'Hide details' : 'View details'}</span>
+            <span className="eb-report-meter">
+              <span>Meter</span>
+              <strong>{record.meterNo}</strong>
+            </span>
+            <span className="eb-report-card-expand-indicator">
+              {isExpanded ? 'Hide details' : 'View details'}
+              <span aria-hidden="true">{isExpanded ? '⌃' : '⌄'}</span>
+            </span>
           </div>
         </div>
 
@@ -236,49 +251,8 @@ export default function RoomMonthlyEbReportTable({ selectedMonth, roomOptions, r
                 <span className="eb-report-metric-label">Rate:</span>
                 <strong className="eb-report-metric-value">₹{Number(record.unitRate || 0).toFixed(2)}/unit</strong>
               </span>
-              <span className="eb-report-metric">
-                <span className="eb-report-metric-label">Total:</span>
-                <strong className="eb-report-metric-value">₹{Number(record.totalAmount || 0).toFixed(2)}</strong>
-              </span>
             </div>
 
-            <div className="eb-report-tenant-title">Tenant Split</div>
-            <div className="eb-report-table-wrap">
-              <table className="eb-report-table">
-                <thead>
-                  <tr>
-                    <th>Tenant</th>
-                    <th>Check-In</th>
-                    <th>Check-Out</th>
-                    <th>Units</th>
-                    <th>Share %</th>
-                    <th>Charge</th>
-                    <th>Occupancy</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {record.tenants.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="no-tenant-row">Vacant room - no tenant split available.</td>
-                    </tr>
-                  ) : (
-                    record.tenants.map((tenant) => (
-                      <tr key={tenant.tenantChargeId}>
-                        <td>{tenant.tenantName}</td>
-                        <td>{formatDate(tenant.checkInDate)}</td>
-                        <td>{formatDate(tenant.checkOutDate)}</td>
-                        <td>{Number(tenant.splitUnits || 0).toFixed(2)}</td>
-                        <td>{Number(tenant.splitPercentage || 0).toFixed(2)}%</td>
-                        <td>₹{Number(tenant.splitCharge || 0).toFixed(2)}</td>
-                        <td>{tenant.occupancyDaysInMonth}/{tenant.totalDaysInMonth}</td>
-                        <td>{tenant.status}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
           </>
         )}
       </div>

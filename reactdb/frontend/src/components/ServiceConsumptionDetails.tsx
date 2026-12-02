@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { apiService } from '../api';
 import { useAuth } from './AuthContext';
 import MonthlyMeterReading from './MonthlyMeterReading';
+import RoomQrGenerator from './RoomQrGenerator';
 import ServiceDetailsManagement from './ServiceDetailsManagement';
 import ServiceAllocationManagement from './ServiceAllocationManagement';
 import EBServicePaymentsManagement from './EBServicePaymentsManagement';
@@ -75,7 +76,7 @@ export default function ServiceConsumptionDetails() {
   const { hasAnyRole } = useAuth();
   const canAccessConsumption = hasAnyRole(['admin', 'manager']);
   const canAccessElectricityCharges = hasAnyRole(['admin', 'manager']);
-  const [activeTab, setActiveTab] = useState<'meter-reading' | 'consumption' | 'electricity-charges' | 'service-details' | 'service-allocation' | 'eb-payments'>(
+  const [activeTab, setActiveTab] = useState<'meter-reading' | 'add-reading' | 'room-qr-generator' | 'consumption' | 'electricity-charges' | 'service-details' | 'service-allocation' | 'eb-payments'>(
     'meter-reading'
   );
   const [consumptionDetails, setConsumptionDetails] = useState<ConsumptionDetail[]>([]);
@@ -400,6 +401,16 @@ export default function ServiceConsumptionDetails() {
           EB Meter Reading
         </button>
       )}
+      {hasAnyRole(['admin', 'manager', 'utilities_manager']) && (
+        <button type="button" className={`service-consumption-tab ${activeTab === 'add-reading' ? 'active' : ''}`} onClick={() => setActiveTab('add-reading')} role="tab" aria-selected={activeTab === 'add-reading'}>
+          Add Reading
+        </button>
+      )}
+      {hasAnyRole(['admin', 'manager', 'utilities_manager']) && (
+        <button type="button" className={`service-consumption-tab ${activeTab === 'room-qr-generator' ? 'active' : ''}`} onClick={() => setActiveTab('room-qr-generator')} role="tab" aria-selected={activeTab === 'room-qr-generator'}>
+          Room QR Generator
+        </button>
+      )}
       {canAccessConsumption && (
         <button type="button" className={`service-consumption-tab ${activeTab === 'consumption' ? 'active' : ''}`} onClick={() => setActiveTab('consumption')} role="tab" aria-selected={activeTab === 'consumption'}>
           Consumption
@@ -429,7 +440,15 @@ export default function ServiceConsumptionDetails() {
   );
 
   if (activeTab === 'meter-reading') {
-    return <div className="management-section"><h2 className="section-heading">Service Consumption</h2>{renderTabs()}<MonthlyMeterReading /></div>;
+    return <div className="management-section"><h2 className="section-heading">Service Consumption</h2>{renderTabs()}<MonthlyMeterReading key="readings" /></div>;
+  }
+
+  if (activeTab === 'add-reading') {
+    return <div className="management-section"><h2 className="section-heading">Service Consumption</h2>{renderTabs()}<MonthlyMeterReading key="add-reading" viewMode="add-reading" /></div>;
+  }
+
+  if (activeTab === 'room-qr-generator') {
+    return <div className="management-section"><h2 className="section-heading">Service Consumption</h2>{renderTabs()}<RoomQrGenerator /></div>;
   }
 
   if (activeTab === 'electricity-charges') {

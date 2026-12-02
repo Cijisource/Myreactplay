@@ -3,7 +3,6 @@ import { createWorker, PSM } from 'tesseract.js';
 import { apiService } from '../api';
 import LoadingSpinner from './LoadingSpinner';
 import { Scanner } from '@yudiel/react-qr-scanner';
-import { QRCodeSVG } from 'qrcode.react';
 import './ManagementStyles.css';
 import './MonthlyMeterReading.css';
 import RoomMonthlyEbReportTable from './RoomMonthlyEbReportTable';
@@ -42,11 +41,29 @@ interface MonthlyReading {
   meterPhoto3?: string;
 }
 
-export default function MonthlyMeterReading(): JSX.Element {
+interface MonthlyMeterReadingProps {
+  viewMode?: 'readings' | 'add-reading';
+}
+
+const getPreviousMonth = (): string => {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const getCurrentMonth = (): string => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+};
+
+export default function MonthlyMeterReading({ viewMode = 'readings' }: MonthlyMeterReadingProps): JSX.Element {
   const [allocations, setAllocations] = useState<ServiceAllocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().split('T')[0].slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState<string>(() =>
+    viewMode === 'add-reading' ? getCurrentMonth() : getPreviousMonth()
+  );
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [chargePerUnit, setChargePerUnit] = useState(15);
@@ -408,112 +425,6 @@ export default function MonthlyMeterReading(): JSX.Element {
     setShowQrScanner(false);
   };
 
-  const handlePrintRoomQr = () => {
-    const roomNumber = qrGeneratorRoomNumber.trim();
-
-    if (!roomNumber) {
-      setError('Please enter a room number before printing QR code.');
-      return;
-    }
-
-    const qrSvgElement = document.querySelector('.qr-generator-preview svg');
-    if (!qrSvgElement) {
-      setError('QR code is not ready to print. Please try again.');
-      return;
-    }
-
-    const serializedSvg = new XMLSerializer().serializeToString(qrSvgElement);
-    const encodedSvg = encodeURIComponent(serializedSvg);
-    const dataUri = `data:image/svg+xml;charset=utf-8,${encodedSvg}`;
-
-    const printWindow = window.open('', '_blank', 'width=520,height=700');
-    if (!printWindow) {
-      setError('Popup blocked. Please allow popups and retry printing.');
-      return;
-    }
-
-    const printHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8" />
-        <title>Room ${roomNumber} QR Label</title>
-        <style>
-          body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #ffffff;
-            color: #0f172a;
-          }
-          .label {
-            width: 380px;
-            margin: 24px auto;
-            border: 2px solid #0f172a;
-            border-radius: 12px;
-            padding: 20px;
-            text-align: center;
-          }
-          h1 {
-            margin: 0 0 6px 0;
-            font-size: 28px;
-          }
-          p {
-            margin: 0;
-            font-size: 14px;
-            color: #475569;
-          }
-          .qr {
-            margin: 18px auto 10px auto;
-            width: 220px;
-            height: 220px;
-            border: 1px dashed #94a3b8;
-            border-radius: 8px;
-            display: grid;
-            place-items: center;
-          }
-          .qr img {
-            width: 200px;
-            height: 200px;
-          }
-          .code {
-            margin-top: 6px;
-            font-size: 13px;
-            color: #334155;
-          }
-          @media print {
-            body {
-              margin: 0;
-            }
-            .label {
-              margin-top: 8mm;
-              break-inside: avoid;
-            }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="label">
-          <h1>Room ${roomNumber}</h1>
-          <p>Scan this QR to select room in EB meter reading</p>
-          <div class="qr">
-            <img src="${dataUri}" alt="Room ${roomNumber} QR" />
-          </div>
-          <div class="code">ROOM:${roomNumber}</div>
-        </div>
-        <script>
-          window.onload = function () {
-            window.print();
-          };
-        </script>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.open();
-    printWindow.document.write(printHtml);
-    printWindow.document.close();
-  };
-
   const startOcrCamera = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       setOcrCameraError('Camera access is not supported on this browser.');
@@ -827,36 +738,29 @@ export default function MonthlyMeterReading(): JSX.Element {
     }
   };
 
-  const handleAddReadingClick = () => {
-    if (showForm) {
-      setShowForm(false);
-      return;
-    }
-
-    setShowForm(true);
-  };
-
   const handleRoomCardClick = async (alloc: ServiceAllocation) => {
     setShowForm(true);
     await handleSelectAllocation(alloc);
   };
 
   return (
-    <div className="meter-reading-container">
+    <div className={`meter-reading-container ${viewMode === 'add-reading' ? 'add-reading-view' : ''}`}>
       <h2 className="section-heading">EB Meter Reading</h2>
       {error && <div className="message error">{error}</div>}
       {successMessage && <div className="message success">{successMessage}</div>}
 
       <div className="meter-reading-toolbar">
-        <div className="toolbar-group">
-          <label>Search Room/Service:</label>
-          <input
-            type="text"
-            placeholder="Search by room number, service name, or meter number..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        {viewMode === 'add-reading' && (
+          <div className="toolbar-group">
+            <label>Search Room/Service:</label>
+            <input
+              type="text"
+              placeholder="Search by room number, service name, or meter number..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        )}
 
         <div className="toolbar-group">
           <label>Month for Reading:</label>
@@ -867,33 +771,29 @@ export default function MonthlyMeterReading(): JSX.Element {
           />
         </div>
 
-        <div className="toolbar-group">
-          <label>Charge Per Unit (₹):</label>
-          <input
-            type="number"
-            value={chargePerUnit}
-            onChange={(e) => setChargePerUnit(parseFloat(e.target.value) || 15)}
-            step="0.50"
-            min="1"
-          />
-        </div>
-
-        <div className="toolbar-group">
-          <button 
-            onClick={handleAddReadingClick}
-          >
-            {showForm ? '✕ Close Form' : '+ Add Reading'}
-          </button>
-        </div>
+        {viewMode === 'add-reading' && (
+          <div className="toolbar-group">
+            <label>Charge Per Unit (₹):</label>
+            <input
+              type="number"
+              value={chargePerUnit}
+              onChange={(e) => setChargePerUnit(parseFloat(e.target.value) || 15)}
+              step="0.50"
+              min="1"
+            />
+          </div>
+        )}
       </div>
 
-      <RoomMonthlyEbReportTable
-        selectedMonth={selectedMonth}
-        roomOptions={Array.from(
-          new Map(allocations.map((a) => [a.room.id, { id: a.room.id, number: a.room.number }])).values()
-        ).sort((a, b) => a.number.localeCompare(b.number))}
-        refreshKey={reportRefreshKey}
-      />
+      {viewMode === 'readings' && (
+        <RoomMonthlyEbReportTable
+          selectedMonth={selectedMonth}
+          roomOptions={Array.from(
+            new Map(allocations.map((a) => [a.room.id, { id: a.room.id, number: a.room.number }])).values()
+          ).sort((a, b) => a.number.localeCompare(b.number))}
+          refreshKey={reportRefreshKey}
+        />
+      )}
 
       {expandedPhotoUrl && (
         <div className="meter-photo-modal-backdrop" onClick={() => setExpandedPhotoUrl(null)}>
@@ -904,7 +804,7 @@ export default function MonthlyMeterReading(): JSX.Element {
         </div>
       )}
 
-      {loading ? (
+      {viewMode === 'add-reading' && (loading ? (
         <LoadingSpinner text="Loading service allocations" />
       ) : filteredAllocations.length === 0 ? (
         <div className="empty-state">
@@ -913,7 +813,12 @@ export default function MonthlyMeterReading(): JSX.Element {
         </div>
       ) : (
         <div className="categories-container">
-          {Object.entries(groupedAllocations).map(([category, roomAllocations]) => {
+          {Object.entries(groupedAllocations)
+            .sort(([categoryA], [categoryB]) => {
+              const order: Record<string, number> = { residential: 0, shops: 1 };
+              return (order[categoryA] ?? 2) - (order[categoryB] ?? 2);
+            })
+            .map(([category, roomAllocations]) => {
             const title = category === 'residential' ? 'Residential' : 'Shops';
             const icon = category === 'residential' ? '🏠' : '🏪';
 
@@ -966,42 +871,6 @@ export default function MonthlyMeterReading(): JSX.Element {
                             <div className="meter-selected-room-form" ref={meterReadingFormRef}>
                               <h2 className="form-section-title" ref={meterReadingTitleRef} tabIndex={-1}>Record Meter Reading</h2>
 
-                              <div className="qr-actions-row">
-                                <button type="button" className="btn-qr-scan" onClick={handleOpenScanner}>
-                                  Scan Room QR
-                                </button>
-                                {scanSuccessMessage && <span className="qr-scan-success">{scanSuccessMessage}</span>}
-                              </div>
-
-                              {showQrScanner && (
-                                <div className="qr-scanner-panel">
-                                  <div className="qr-scanner-header">
-                                    <h3>Scan Room QR Code</h3>
-                                    <button type="button" className="btn-qr-close" onClick={handleCloseScanner}>Close</button>
-                                  </div>
-                                  <p className="qr-scanner-help">Point the camera at a room QR code to auto-select the room.</p>
-                                  <div className="qr-scanner-frame">
-                                    <Scanner
-                                      constraints={{ facingMode: 'environment' }}
-                                      scanDelay={300}
-                                      onScan={(detectedCodes) => {
-                                        if (detectedCodes.length > 0 && !hasProcessedScanRef.current) {
-                                          hasProcessedScanRef.current = true;
-                                          const payload = detectedCodes[0].rawValue;
-                                          void handleQrScanResult(payload);
-                                        }
-                                      }}
-                                      onError={() => {
-                                        setScannerError('Unable to access camera. Please allow camera permission and retry.');
-                                        hasProcessedScanRef.current = false;
-                                      }}
-                                      allowMultiple={false}
-                                    />
-                                  </div>
-                                  {scannerError && <div className="qr-scanner-error">{scannerError}</div>}
-                                </div>
-                              )}
-
                               <form onSubmit={handleSubmit}>
                                 {!selectedAllocationId ? (
                                   <div style={{
@@ -1016,42 +885,6 @@ export default function MonthlyMeterReading(): JSX.Element {
                                   </div>
                                 ) : (
                                   <>
-                                    <div className="qr-generator-panel">
-                                      <div className="qr-generator-left">
-                                        <h3>Room QR Generator</h3>
-                                        <p>Generate or print a QR code for this room. Scanning this code auto-selects the room.</p>
-                                        <label htmlFor="qr-room-number-input">Room Number</label>
-                                        <input
-                                          id="qr-room-number-input"
-                                          type="text"
-                                          value={qrGeneratorRoomNumber}
-                                          onChange={(e) => setQrGeneratorRoomNumber(e.target.value)}
-                                          placeholder="Enter room number"
-                                        />
-                                        <small>Encoded value: ROOM:{qrGeneratorRoomNumber.trim() || 'N/A'}</small>
-                                        <button
-                                          type="button"
-                                          className="btn-qr-print"
-                                          onClick={handlePrintRoomQr}
-                                          disabled={!qrGeneratorRoomNumber.trim()}
-                                        >
-                                          Print QR Label
-                                        </button>
-                                      </div>
-                                      <div className="qr-generator-preview">
-                                        {qrGeneratorRoomNumber.trim() ? (
-                                          <QRCodeSVG
-                                            value={`ROOM:${qrGeneratorRoomNumber.trim()}`}
-                                            size={180}
-                                            level="M"
-                                            includeMargin
-                                          />
-                                        ) : (
-                                          <div className="qr-generator-empty">Enter a room number to generate QR.</div>
-                                        )}
-                                      </div>
-                                    </div>
-
                                     <div className="form-row">
                                       <div className="form-group">
                                         <label>Reading Date *</label>
@@ -1255,6 +1088,42 @@ export default function MonthlyMeterReading(): JSX.Element {
                                   </>
                                 )}
                               </form>
+
+                              <div className="qr-actions-row">
+                                <button type="button" className="btn-qr-scan" onClick={handleOpenScanner}>
+                                  Scan Room QR
+                                </button>
+                                {scanSuccessMessage && <span className="qr-scan-success">{scanSuccessMessage}</span>}
+                              </div>
+
+                              {showQrScanner && (
+                                <div className="qr-scanner-panel">
+                                  <div className="qr-scanner-header">
+                                    <h3>Scan Room QR Code</h3>
+                                    <button type="button" className="btn-qr-close" onClick={handleCloseScanner}>Close</button>
+                                  </div>
+                                  <p className="qr-scanner-help">Point the camera at a room QR code to auto-select the room.</p>
+                                  <div className="qr-scanner-frame">
+                                    <Scanner
+                                      constraints={{ facingMode: 'environment' }}
+                                      scanDelay={300}
+                                      onScan={(detectedCodes) => {
+                                        if (detectedCodes.length > 0 && !hasProcessedScanRef.current) {
+                                          hasProcessedScanRef.current = true;
+                                          const payload = detectedCodes[0].rawValue;
+                                          void handleQrScanResult(payload);
+                                        }
+                                      }}
+                                      onError={() => {
+                                        setScannerError('Unable to access camera. Please allow camera permission and retry.');
+                                        hasProcessedScanRef.current = false;
+                                      }}
+                                      allowMultiple={false}
+                                    />
+                                  </div>
+                                  {scannerError && <div className="qr-scanner-error">{scannerError}</div>}
+                                </div>
+                              )}
                             </div>
                           )}
                         </React.Fragment>
@@ -1266,7 +1135,7 @@ export default function MonthlyMeterReading(): JSX.Element {
             );
           })}
         </div>
-      )}
+      ))}
     </div>
   );
 }
