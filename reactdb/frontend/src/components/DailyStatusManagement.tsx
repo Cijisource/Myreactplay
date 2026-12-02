@@ -574,6 +574,12 @@ const ListMediaSection = React.memo(({
               <div key={media.id} className="media-item">
                 <video 
                   className="media-thumbnail" 
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  aria-label={`Preview of ${media.fileName}`}
                   onClick={() => onOpenFullscreen(media, status.id)}
                   style={{ cursor: 'pointer' }}
                 >
@@ -719,9 +725,9 @@ const StatusList = React.memo(({
   }
 
   return (
-    <div className="items-grid">
+    <div className="items-grid daily-status-list">
       {filteredStatuses.map((status: DailyStatus) => (
-        <div key={status.id} className="item-card">
+        <div key={status.id} className="item-card daily-status-card">
           {successMessage && successStatusId === status.id && (
             <div className="success-message">{successMessage}</div>
           )}
