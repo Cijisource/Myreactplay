@@ -4423,6 +4423,10 @@
   box-shadow: 0 2px 8px rgba(27, 45, 74, 0.035);
 }
 
+.guest-checkin-topbar:focus-within {
+  z-index: 20;
+}
+
 .guest-checkin-toolbar-group {
   min-width: 0;
 }
@@ -4709,6 +4713,7 @@
 @media (max-width: 900px) {
   .guest-checkin-topbar {
     grid-template-columns: 1fr 1fr;
+    row-gap: 0.5rem;
   }
 
   .guest-checkin-toolbar-inline {
@@ -4747,11 +4752,12 @@
 
   .guest-checkin-topbar {
     grid-template-columns: 1fr;
-    gap: 0.75rem;
+    gap: 0.25rem;
   }
 
   .guest-checkin-toolbar-inline {
     grid-column: auto;
+    gap: 0.4rem;
   }
 
   .guest-checkin-toolbar-search .guest-phone-filter-group {
@@ -4842,6 +4848,7 @@
 .guest-checkin-autocomplete-list {
   position: absolute;
   top: calc(100% + 0.3rem);
+  bottom: auto;
   right: 0;
   left: 0;
   z-index: 1100;
@@ -5058,7 +5065,7 @@
   }
 
   .guest-checkin-topbar {
-    gap: 0.5rem;
+    gap: 0.25rem;
     margin-bottom: 0;
     padding: 0.6rem;
   }
@@ -5570,6 +5577,38 @@
     width: 32px;
     height: 32px;
   }
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-room {
+  min-height: 36px;
+  gap: 8px;
+  padding: 5px 10px;
+  border-color: #bae6fd;
+  background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+  color: #075985;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-room > span {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-room .guest-room-label {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-room strong {
+  color: #0c4a6e;
+  font-size: 1.05rem;
+  font-weight: 900;
 }
 
 /* Professional Service Allocation layout */
@@ -7250,5 +7289,124 @@
   .administration-workspace .tab-content,
   .administration-workspace .form-container {
     padding: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .guest-checkin-container {
+    padding: 0.5rem;
+  }
+
+  .guest-checkin-mobile-layout {
+    gap: 0.4rem;
+  }
+
+  .guest-checkin-page-header {
+    margin-bottom: 0.35rem;
+  }
+
+  .guest-checkin-topbar {
+    gap: 0.3rem;
+    padding: 0.5rem;
+    border-radius: 10px;
+  }
+
+  .guest-checkin-toolbar-inline {
+    gap: 0.35rem;
+  }
+
+  .guest-checkin-filter-label,
+  .guest-checkin-search-label {
+    gap: 0.2rem;
+    font-size: 0.7rem;
+  }
+
+  .guest-checkin-container .guest-checkin-filter-label .sort-select,
+  .guest-checkin-container .guest-phone-filter-input,
+  .guest-checkin-container .guest-checkin-topbar > .btn {
+    min-height: 36px;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .guest-checkin-toolbar-search .guest-phone-filter-group {
+    row-gap: 0.25rem;
+  }
+
+  .guest-checkin-status-bar {
+    padding: 0.45rem 0.55rem;
+  }
+
+  .guest-checkin-stats-grid {
+    gap: 0.3rem;
+    margin-bottom: 0 !important;
+  }
+
+  .guest-checkin-stat-card {
+    min-height: 54px;
+    gap: 0.15rem;
+    padding: 0.35rem 0.25rem;
+    border-radius: 9px;
+  }
+
+  .guest-checkin-main-grid {
+    gap: 0.5rem;
+    margin-bottom: 0;
+  }
+
+  .guest-checkin-add-section {
+    padding: 0.6rem;
+  }
+
+  .guest-checkin-panel-header {
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .guest-checkin-form {
+    gap: 0.5rem;
+  }
+
+  .guest-checkin-form-grid,
+  .guest-checkin-uploads {
+    gap: 0.45rem;
+  }
+
+  .guest-checkin-list-panel {
+    padding: 0.4rem;
+    border-radius: 12px;
+  }
+
+  .guest-checkin-list-grid {
+    gap: 0.4rem;
+  }
+
+  .guest-checkin-group-heading {
+    padding: 0.25rem 0.1rem;
+  }
+
+  .guest-checkin-container .guest-checkin-card {
+    padding: 0.5rem;
+    border-radius: 9px;
+  }
+
+  .guest-checkin-container .guest-checkin-card .item-header,
+  .guest-checkin-container .guest-card-person {
+    gap: 0.35rem;
+  }
+
+  .guest-checkin-container .guest-card-summary {
+    gap: 0.3rem;
+  }
+
+  .guest-checkin-container .guest-card-summary .guest-summary-phone,
+  .guest-checkin-container .guest-card-summary .guest-summary-room,
+  .guest-checkin-container .guest-card-summary .guest-summary-checkin {
+    min-height: 30px;
+    padding: 0.3rem 0.45rem;
+  }
+
+  .guest-checkin-container .guest-checkin-card .item-actions {
+    gap: 0.3rem;
   }
 }

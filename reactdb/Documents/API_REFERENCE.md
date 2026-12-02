@@ -211,6 +211,8 @@ Typical create fields:
 | `POST` | `/daily-status` | No | Create a daily status record |
 | `PUT` | `/daily-status/{id}` | No | Update a daily status record |
 | `DELETE` | `/daily-status/{id}` | No | Delete a daily status record |
+| `GET` | `/guest-checkins/history` | No | List guest names, phone numbers, room numbers, purposes, deposits, and check-in times across all history |
+| `GET` | `/guest-checkins/search?query={term}` | No | Search guest check-ins across all periods |
 | `GET` | `/daily-status/{id}/guest-checkins` | No | List guest check-ins for a daily status |
 | `POST` | `/daily-status/{id}/guest-checkins` | No | Add a guest check-in |
 | `PUT` | `/daily-status/{dailyStatusId}/guest-checkins/{guestCheckinId}` | No | Update a guest check-in |

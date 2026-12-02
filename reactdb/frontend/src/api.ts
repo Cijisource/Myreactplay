@@ -681,6 +681,8 @@ export const apiService = {
   createDailyStatus: (data: any) => api.post('/daily-status', data),
   updateDailyStatus: (statusId: number, data: any) => api.put(`/daily-status/${statusId}`, data),
   deleteDailyStatus: (statusId: number) => api.delete(`/daily-status/${statusId}`),
+  getGuestCheckinHistory: () => api.get('/guest-checkins/history'),
+  searchGuestCheckins: (query: string) => api.get('/guest-checkins/search', { params: { query } }),
   getDailyGuestCheckins: (statusId: number) => api.get(`/daily-status/${statusId}/guest-checkins`),
   createDailyGuestCheckin: (statusId: number, data: {
     guestName: string;
