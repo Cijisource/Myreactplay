@@ -19,12 +19,29 @@ type ChatMessage = {
   media: ChatMedia[];
 };
 
+type ChatSearchPagination = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
-function Chat() {
+function Chat({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [searchSender, setSearchSender] = useState('');
+  const [searchFrom, setSearchFrom] = useState('');
+  const [searchTo, setSearchTo] = useState('');
+  const [attachmentsOnly, setAttachmentsOnly] = useState(false);
+  const [searchResults, setSearchResults] = useState<ChatMessage[] | null>(null);
+  const [searchPagination, setSearchPagination] = useState<ChatSearchPagination | null>(null);
+  const [searchDescription, setSearchDescription] = useState('');
+  const [searching, setSearching] = useState(false);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [mediaUrls, setMediaUrls] = useState<Record<number, string>>({});
@@ -32,13 +49,25 @@ function Chat() {
   const [sending, setSending] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recordingStarting, setRecordingStarting] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const recordingChunksRef = useRef<Blob[]>([]);
+  const recordingBytesRef = useRef(0);
+  const recordingTooLargeRef = useRef(false);
+  const recordingFailedRef = useRef(false);
+  const recordingTimerRef = useRef<number | null>(null);
 
+  const visibleMessages = searchResults ?? messages;
   const mediaKey = useMemo(
-    () => messages.flatMap((message) => message.media.map((media) => media.id)).join(','),
-    [messages]
+    () => visibleMessages.flatMap((message) => message.media.map((media) => media.id)).join(','),
+    [visibleMessages]
   );
 
   const loadMessages = async () => {
@@ -94,10 +123,192 @@ function Chat() {
   }, [mediaKey]);
 
   useEffect(() => {
-    if (shouldAutoScrollRef.current) {
+    if (searchResults !== null) {
+      threadRef.current?.scrollTo({ top: 0 });
+    } else if (shouldAutoScrollRef.current) {
       endOfMessagesRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, mediaUrls]);
+  }, [messages, mediaUrls, searchResults]);
+
+  const runSearch = async (event?: FormEvent<HTMLFormElement>, page: number = 1) => {
+    event?.preventDefault();
+    if (searchFrom && searchTo && searchFrom > searchTo) {
+      setError('The start date must not be later than the end date.');
+      return;
+    }
+
+    const filters = [
+      searchText.trim() || '',
+      searchSender.trim() ? `sender: ${searchSender.trim()}` : '',
+      searchFrom ? `from: ${searchFrom}` : '',
+      searchTo ? `to: ${searchTo}` : '',
+      attachmentsOnly ? 'with attachments' : ''
+    ].filter(Boolean);
+    const description = filters.length > 0 ? filters.join(' · ') : 'All messages';
+
+    setSearching(true);
+    setError(null);
+    try {
+      const response = await apiService.searchChatMessages({
+        q: searchText.trim() || undefined,
+        sender: searchSender.trim() || undefined,
+        from: searchFrom || undefined,
+        to: searchTo || undefined,
+        attachmentsOnly: attachmentsOnly || undefined,
+        page,
+        pageSize: 25
+      });
+      setSearchResults(response.data.messages);
+      setSearchPagination(response.data.pagination);
+      setSearchDescription(description);
+    } catch (searchError) {
+      setError(searchError instanceof Error ? searchError.message : 'Unable to search chat messages.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const clearSearch = () => {
+    setSearchText('');
+    setSearchSender('');
+    setSearchFrom('');
+    setSearchTo('');
+    setAttachmentsOnly(false);
+    setSearchResults(null);
+    setSearchPagination(null);
+    setSearchDescription('');
+    setSearchOpen(false);
+    setError(null);
+  };
+
+  useEffect(() => () => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+    }
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.ondataavailable = null;
+      recorderRef.current.onstop = null;
+      recorderRef.current.stop();
+    }
+    recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  const addRecordedFile = (file: File) => {
+    if (file.size > MAX_FILE_SIZE) {
+      setError('This recording exceeds the 25 MB attachment limit. Please record a shorter clip.');
+      return;
+    }
+    setFiles((currentFiles) => [...currentFiles, file]);
+    setError(null);
+  };
+
+  const startRecording = async () => {
+    if (recordingStarting) return;
+    if (recording || files.length >= MAX_FILES) {
+      setError(`A message can include up to ${MAX_FILES} files, including audio recordings.`);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setError('Audio recording is not supported in this browser. Try a current browser over HTTPS.');
+      return;
+    }
+
+    setError(null);
+    setRecordingStarting(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+      const mimeType = supportedTypes.find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      recordingChunksRef.current = [];
+      recordingBytesRef.current = 0;
+      recordingTooLargeRef.current = false;
+      recordingFailedRef.current = false;
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (!event.data.size || recordingTooLargeRef.current) return;
+        recordingBytesRef.current += event.data.size;
+        if (recordingBytesRef.current > MAX_FILE_SIZE) {
+          recordingTooLargeRef.current = true;
+          if (recorder.state === 'recording') recorder.stop();
+          return;
+        }
+        recordingChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        recordingFailedRef.current = true;
+        if (recordingTimerRef.current !== null) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+        setError('Audio recording failed. Please check microphone access and try again.');
+        setRecording(false);
+        recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+      };
+      recorder.onstop = () => {
+        if (recordingTimerRef.current !== null) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+        setRecording(false);
+        recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+
+        if (recordingFailedRef.current) {
+          recordingChunksRef.current = [];
+          return;
+        }
+
+        if (recordingTooLargeRef.current) {
+          setError('Recording reached the 25 MB attachment limit. Please record a shorter clip.');
+          recordingChunksRef.current = [];
+          return;
+        }
+
+        const audioType = recorder.mimeType || recordingChunksRef.current[0]?.type || 'audio/webm';
+        const extension = audioType.includes('mp4') ? 'm4a' : audioType.includes('ogg') ? 'ogg' : 'webm';
+        const recordingFile = new File(
+          recordingChunksRef.current,
+          `voice-message-${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`,
+          { type: audioType }
+        );
+        recordingChunksRef.current = [];
+        if (recordingFile.size > 0) {
+          addRecordedFile(recordingFile);
+        } else {
+          setError('No audio was captured. Please try recording again.');
+        }
+      };
+
+      recorder.start(1000);
+      setRecordingSeconds(0);
+      setRecording(true);
+      setRecordingStarting(false);
+      recordingTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((seconds) => seconds + 1);
+      }, 1000);
+    } catch (recordingError) {
+      setRecordingStarting(false);
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      recordingStreamRef.current = null;
+      const permissionDenied = recordingError instanceof DOMException &&
+        (recordingError.name === 'NotAllowedError' || recordingError.name === 'PermissionDeniedError');
+      setError(permissionDenied
+        ? 'Microphone access was denied. Allow microphone access in your browser settings to record audio.'
+        : 'Unable to start audio recording. Check that a microphone is connected and try again.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop();
+    }
+  };
+
+  const formatRecordingTime = (seconds: number) =>
+    `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
 
   const addFiles = (selectedFiles: FileList | null) => {
     if (!selectedFiles) return;
@@ -156,6 +367,19 @@ function Chat() {
         </div>
         <div className="chat-header-actions">
           <span className="chat-live-status"><span aria-hidden="true" />Live</span>
+          <button
+            className={`chat-search-toggle ${searchOpen ? 'is-active' : ''}`}
+            type="button"
+            aria-label={searchOpen ? 'Hide chat search' : 'Search chat'}
+            aria-expanded={searchOpen}
+            onClick={() => setSearchOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="6.8" />
+              <path d="m16 16 4.5 4.5" />
+            </svg>
+            Search
+          </button>
           <button className="chat-refresh" type="button" onClick={() => void loadMessages()} disabled={loading}>
             <span aria-hidden="true">↻</span>
             Refresh
@@ -174,25 +398,125 @@ function Chat() {
             <span aria-hidden="true" />
             Available to your team
           </div>
+          <button
+            className="chat-close-button"
+            type="button"
+            aria-label="Close chat"
+            title="Close chat"
+            onClick={onClose}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
+
+        {searchOpen && (
+          <form className="chat-search-panel" onSubmit={(event) => void runSearch(event)}>
+            <label className="chat-search-query">
+              <span>Search messages, people, and files</span>
+              <input
+                type="search"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Type a word or phrase…"
+                maxLength={200}
+              />
+            </label>
+            <div className="chat-search-filters">
+              <label>
+                <span>From sender</span>
+                <input
+                  type="search"
+                  value={searchSender}
+                  onChange={(event) => setSearchSender(event.target.value)}
+                  placeholder="Name"
+                  maxLength={255}
+                />
+              </label>
+              <label>
+                <span>From date</span>
+                <input type="date" value={searchFrom} onChange={(event) => setSearchFrom(event.target.value)} />
+              </label>
+              <label>
+                <span>To date</span>
+                <input type="date" value={searchTo} onChange={(event) => setSearchTo(event.target.value)} />
+              </label>
+              <label className="chat-attachments-filter">
+                <input
+                  type="checkbox"
+                  checked={attachmentsOnly}
+                  onChange={(event) => setAttachmentsOnly(event.target.checked)}
+                />
+                <span>Has attachments</span>
+              </label>
+              <button className="chat-search-submit" type="submit" disabled={searching}>
+                {searching ? 'Searching…' : 'Search'}
+              </button>
+              {(searchText || searchSender || searchFrom || searchTo || attachmentsOnly || searchResults !== null) && (
+                <button className="chat-search-clear" type="button" onClick={clearSearch}>
+                  Clear
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+
+        {searchResults !== null && searchPagination && (
+          <div className="chat-search-summary">
+            <span>
+              {searchPagination.total.toLocaleString()} {searchPagination.total === 1 ? 'result' : 'results'}
+              {' for '}<strong>{searchDescription}</strong>
+            </span>
+            <div className="chat-search-pagination">
+              <span>Page {searchPagination.page} of {Math.max(searchPagination.totalPages, 1)}</span>
+              <button
+                type="button"
+                aria-label="Previous results page"
+                disabled={searching || searchPagination.page <= 1}
+                onClick={() => void runSearch(undefined, searchPagination.page - 1)}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                aria-label="Next results page"
+                disabled={searching || searchPagination.page >= searchPagination.totalPages}
+                onClick={() => void runSearch(undefined, searchPagination.page + 1)}
+              >
+                ›
+              </button>
+              <button type="button" className="chat-return-recent" onClick={clearSearch}>
+                Recent
+              </button>
+            </div>
+          </div>
+        )}
 
         <div
           className="chat-thread"
+          ref={threadRef}
           aria-live="polite"
           onScroll={(event) => {
             const element = event.currentTarget;
             shouldAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
           }}
         >
-          {loading && <p className="chat-empty">Loading messages…</p>}
-          {!loading && messages.length === 0 && (
+          {loading && searchResults === null && <p className="chat-empty">Loading messages…</p>}
+          {searching && <p className="chat-empty">Searching chat…</p>}
+          {!loading && !searching && visibleMessages.length === 0 && searchResults !== null && (
+            <div className="chat-empty-state">
+              <div className="chat-empty-icon" aria-hidden="true">⌕</div>
+              <h2>No matching messages</h2>
+              <p>Try different keywords or broaden your search filters.</p>
+            </div>
+          )}
+          {!loading && !searching && messages.length === 0 && searchResults === null && (
             <div className="chat-empty-state">
               <div className="chat-empty-icon" aria-hidden="true">C</div>
               <h2>Your team conversation starts here</h2>
               <p>Send a message or attach a file to get things started.</p>
             </div>
           )}
-          {messages.map((message) => {
+          {visibleMessages.map((message) => {
             const ownMessage = message.userId === user?.id;
             const senderName = ownMessage ? (user?.name || 'You') : message.username;
             return (
@@ -214,6 +538,7 @@ function Chat() {
                         const mediaUrl = mediaUrls[media.id];
                         const isPreviewableImage = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(media.mimeType);
                         const isPreviewableVideo = ['video/mp4', 'video/webm', 'video/quicktime'].includes(media.mimeType);
+                        const isPreviewableAudio = ['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/mpeg', 'audio/wav', 'audio/aac'].includes(media.mimeType);
                         return (
                           <div className="chat-attachment" key={media.id}>
                             {mediaUrl && isPreviewableImage ? (
@@ -224,6 +549,10 @@ function Chat() {
                               <video src={mediaUrl} controls preload="metadata">
                                 Your browser does not support video playback.
                               </video>
+                            ) : mediaUrl && isPreviewableAudio ? (
+                              <audio className="chat-audio-player" src={mediaUrl} controls preload="metadata">
+                                Your browser does not support audio playback.
+                              </audio>
                             ) : mediaUrl ? (
                               <a className="chat-file-download" href={mediaUrl} download={media.fileName}>
                                 <span className="chat-file-icon" aria-hidden="true">↓</span>
@@ -267,20 +596,47 @@ function Chat() {
               ))}
             </div>
           )}
+          {(recording || recordingStarting) && (
+            <div className="chat-recording-status" role="status" aria-live="polite">
+              <span className={`chat-recording-indicator ${recordingStarting ? 'is-pending' : ''}`} />
+              <span>{recordingStarting ? 'Waiting for microphone' : 'Recording audio'}</span>
+              {recording && <time>{formatRecordingTime(recordingSeconds)}</time>}
+              {recording && <button type="button" onClick={stopRecording}>Stop recording</button>}
+            </div>
+          )}
           <div className="chat-composer-row">
-            <label className="chat-attach-button">
+            <label className={`chat-attach-button ${recording || recordingStarting || sending || files.length >= MAX_FILES ? 'is-disabled' : ''}`}>
               <span aria-hidden="true">+</span>
               <span className="chat-visually-hidden">Attach files</span>
               <input
                 ref={fileInputRef}
                 type="file"
                 multiple
+                disabled={recording || recordingStarting || sending || files.length >= MAX_FILES}
                 onChange={(event) => {
                   addFiles(event.target.files);
                   event.target.value = '';
                 }}
               />
             </label>
+            <button
+              className={`chat-record-button ${recording ? 'is-recording' : ''}`}
+              type="button"
+              onClick={recording ? stopRecording : () => void startRecording()}
+              disabled={sending || recordingStarting || (!recording && files.length >= MAX_FILES)}
+              aria-label={recording ? 'Stop audio recording' : 'Start audio recording'}
+              title={recording ? 'Stop recording' : 'Record audio'}
+            >
+              {recording ? (
+                <span className="chat-record-stop-icon" aria-hidden="true" />
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="12" rx="3" />
+                  <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-4 0h8" />
+                </svg>
+              )}
+              <span className="chat-visually-hidden">{recording ? 'Stop recording' : 'Record audio'}</span>
+            </button>
             <textarea
               value={text}
               onChange={(event) => setText(event.target.value)}
@@ -288,6 +644,7 @@ function Chat() {
               aria-label="Message"
               maxLength={4000}
               rows={2}
+              disabled={recording || recordingStarting || sending}
             />
             <button className="chat-send-button" type="submit" disabled={sending || (!text.trim() && files.length === 0)}>
               {sending ? 'Sending…' : 'Send'}
@@ -295,7 +652,7 @@ function Chat() {
             </button>
           </div>
           <div className="chat-composer-hint">
-            <span>Any file type · up to 3 files · 25 MB each</span>
+            <span>Any file type · audio recording · up to 3 files · 25 MB each</span>
             <span className="chat-character-count">{text.length}/4,000</span>
           </div>
           {uploadProgress !== null && (

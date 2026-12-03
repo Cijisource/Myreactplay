@@ -312,7 +312,8 @@ const miscellaneousUpload = multer({
 
 const chatPreviewMimeTypes = new Set([
   'image/jpeg', 'image/png', 'image/gif', 'image/webp',
-  'video/mp4', 'video/webm', 'video/quicktime'
+  'video/mp4', 'video/webm', 'video/quicktime',
+  'audio/webm', 'audio/mp4', 'audio/ogg', 'audio/mpeg', 'audio/wav', 'audio/aac'
 ]);
 
 const chatMediaUpload = multer({
@@ -680,6 +681,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     const userResult = await pool.request()
       .input('username', sql.NVarChar(100), normalizedUsername)
       .query(`
+        /* Chat writes run in transactions, so bypass the pooled SELECT cache. */
         SELECT 
           Id as id,
           UserName as username,
@@ -1711,6 +1713,154 @@ app.get('/api/chat/messages', verifyToken, async (req: Request, res: Response) =
   }
 });
 
+app.get('/api/chat/search', verifyToken, async (req: Request, res: Response) => {
+  const searchText = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const sender = typeof req.query.sender === 'string' ? req.query.sender.trim() : '';
+  const fromDate = typeof req.query.from === 'string' ? req.query.from : '';
+  const toDate = typeof req.query.to === 'string' ? req.query.to : '';
+  const attachmentsOnly = req.query.attachmentsOnly === 'true';
+  const requestedPage = Number(req.query.page ?? 1);
+  const requestedPageSize = Number(req.query.pageSize ?? 25);
+
+  const isValidDate = (date: string): boolean => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsedDate = new Date(`${date}T00:00:00.000Z`);
+    return !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date;
+  };
+
+  if (searchText.length > 200 || sender.length > 255) {
+    return res.status(400).json({ error: 'Search text must be 200 characters or fewer and sender 255 or fewer.' });
+  }
+  if ((fromDate && !isValidDate(fromDate)) || (toDate && !isValidDate(toDate))) {
+    return res.status(400).json({ error: 'Search dates must be valid dates in YYYY-MM-DD format.' });
+  }
+  if (fromDate && toDate && fromDate > toDate) {
+    return res.status(400).json({ error: 'The start date must not be later than the end date.' });
+  }
+  if (!Number.isSafeInteger(requestedPage) || requestedPage < 1) {
+    return res.status(400).json({ error: 'Page must be a positive whole number.' });
+  }
+  if (!Number.isSafeInteger(requestedPageSize) || requestedPageSize < 1 || requestedPageSize > 50) {
+    return res.status(400).json({ error: 'Page size must be between 1 and 50.' });
+  }
+
+  const offset = (requestedPage - 1) * requestedPageSize;
+  if (!Number.isSafeInteger(offset) || offset > 2147483647) {
+    return res.status(400).json({ error: 'Requested page is outside the supported range.' });
+  }
+
+  try {
+    const result = await getPool().request()
+      .input('searchText', sql.NVarChar(200), searchText || null)
+      .input('sender', sql.NVarChar(255), sender || null)
+      .input('fromDate', sql.Date, fromDate || null)
+      .input('toDate', sql.Date, toDate || null)
+      .input('attachmentsOnly', sql.Bit, attachmentsOnly)
+      .input('offset', sql.Int, offset)
+      .input('pageSize', sql.Int, requestedPageSize)
+      .query(`
+        /* Search results must reflect chat writes immediately. */
+        WITH MatchingMessages AS (
+          SELECT
+            message.Id,
+            message.CreatedAt
+          FROM dbo.ChatMessages AS message
+          WHERE (@searchText IS NULL
+            OR CHARINDEX(@searchText, COALESCE(message.MessageText, N'')) > 0
+            OR CHARINDEX(@searchText, message.Username) > 0
+            OR EXISTS (
+              SELECT 1
+              FROM dbo.ChatMessageMedia AS matchingMedia
+              WHERE matchingMedia.MessageId = message.Id
+                AND CHARINDEX(@searchText, matchingMedia.FileName) > 0
+            ))
+            AND (@sender IS NULL OR CHARINDEX(@sender, message.Username) > 0)
+            AND (@fromDate IS NULL OR message.CreatedAt >= @fromDate)
+            AND (@toDate IS NULL OR message.CreatedAt < DATEADD(day, 1, @toDate))
+            AND (@attachmentsOnly = 0 OR EXISTS (
+              SELECT 1 FROM dbo.ChatMessageMedia AS attachedMedia
+              WHERE attachedMedia.MessageId = message.Id
+            ))
+        ),
+        PageOfMessages AS (
+          SELECT Id, CreatedAt
+          FROM MatchingMessages
+          ORDER BY CreatedAt DESC, Id DESC
+          OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
+        ),
+        MatchTotal AS (
+          SELECT COUNT_BIG(*) AS totalCount
+          FROM MatchingMessages
+        )
+        SELECT
+          total.totalCount,
+          message.Id AS messageId,
+          message.UserId AS userId,
+          message.Username AS username,
+          message.MessageText AS messageText,
+          message.CreatedAt AS createdAt,
+          media.Id AS mediaId,
+          media.FileName AS fileName,
+          media.MimeType AS mimeType,
+          media.FileSize AS fileSize
+        FROM MatchTotal AS total
+        OUTER APPLY (SELECT Id, CreatedAt FROM PageOfMessages) AS page
+        LEFT JOIN dbo.ChatMessages AS message ON message.Id = page.Id
+        LEFT JOIN dbo.ChatMessageMedia AS media ON media.MessageId = message.Id
+        ORDER BY page.CreatedAt DESC, message.Id DESC, media.Id ASC
+      `);
+
+    const messageMap = new Map<number, {
+      id: number;
+      userId: number;
+      username: string;
+      message: string | null;
+      createdAt: Date;
+      media: Array<{ id: number; fileName: string; mimeType: string; fileSize: number }>;
+    }>();
+
+    for (const row of result.recordset) {
+      if (row.messageId === null) continue;
+
+      let message = messageMap.get(row.messageId);
+      if (!message) {
+        message = {
+          id: row.messageId,
+          userId: row.userId,
+          username: row.username,
+          message: row.messageText,
+          createdAt: row.createdAt,
+          media: []
+        };
+        messageMap.set(row.messageId, message);
+      }
+
+      if (row.mediaId !== null) {
+        message.media.push({
+          id: row.mediaId,
+          fileName: row.fileName,
+          mimeType: row.mimeType,
+          fileSize: Number(row.fileSize)
+        });
+      }
+    }
+
+    const total = result.recordset.length ? Number(result.recordset[0].totalCount) : 0;
+    return res.json({
+      messages: Array.from(messageMap.values()),
+      pagination: {
+        page: requestedPage,
+        pageSize: requestedPageSize,
+        total,
+        totalPages: Math.ceil(total / requestedPageSize)
+      }
+    });
+  } catch (error) {
+    console.error('[Chat] Failed to search messages:', error);
+    return res.status(500).json({ error: 'Failed to search chat messages' });
+  }
+});
+
 app.post('/api/chat/messages', verifyToken, (req: Request, res: Response) => {
   chatMediaUpload.array('media', 3)(req, res, async (uploadError: unknown) => {
     if (uploadError) {
@@ -1761,7 +1911,7 @@ app.post('/api/chat/messages', verifyToken, (req: Request, res: Response) => {
       const attachments: Array<{ id: number; fileName: string; mimeType: string; fileSize: number }> = [];
       for (const file of files) {
         const fileName = file.originalname.replace(/[\\/\u0000-\u001f\u007f]/g, '').trim().slice(0, 255) || 'attachment';
-        const uploadedMimeType = file.mimetype.toLowerCase();
+        const uploadedMimeType = file.mimetype.split(';', 1)[0].trim().toLowerCase();
         const mimeType = chatPreviewMimeTypes.has(uploadedMimeType) ? uploadedMimeType : 'application/octet-stream';
         const insertedMedia = await new sql.Request(transaction)
           .input('messageId', sql.Int, insertedMessage.id)

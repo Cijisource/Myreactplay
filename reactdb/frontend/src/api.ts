@@ -491,6 +491,15 @@ export const apiService = {
 
   // Chat APIs
   getChatMessages: () => api.get('/chat/messages'),
+  searchChatMessages: (params: {
+    q?: string;
+    sender?: string;
+    from?: string;
+    to?: string;
+    attachmentsOnly?: boolean;
+    page?: number;
+    pageSize?: number;
+  }) => api.get('/chat/search', { params }),
   sendChatMessage: (formData: FormData, onProgress?: (progress: number) => void) =>
     xhrRequestWithAuthRetry(
       'POST',

@@ -136,6 +136,8 @@ type TenantSearchRequest = {
 
 function AppContent() {
   const [currentPage, setCurrentPage] = useState<Page>('home');
+  const currentPageRef = useRef<Page>('home');
+  const previousPageRef = useRef<Page>('home');
   const [tenantSearchRequest, setTenantSearchRequest] = useState<TenantSearchRequest | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(() => getGroupKeyForPage('home'));
@@ -145,6 +147,17 @@ function AppContent() {
   const lastScrollPosRef = useRef(0);
   const headerHiddenRef = useRef(false);
   const { isAuthenticated, user, logout } = useAuth();
+
+  const navigateToPage = (page: Page) => {
+    const activePage = currentPageRef.current;
+    if (page === 'chat' && activePage !== 'chat') {
+      previousPageRef.current = activePage;
+    } else if (activePage === 'chat' && page !== 'chat') {
+      previousPageRef.current = page;
+    }
+    currentPageRef.current = page;
+    setCurrentPage(page);
+  };
 
   useEffect(() => {
     const getValidityEndTime = (lastLogin?: string | null, nextLoginDuration?: number | null) => {
@@ -245,7 +258,7 @@ function AppContent() {
           ? (searchField as SearchField)
           : 'phone';
 
-      setCurrentPage('tenants');
+      navigateToPage('tenants');
       setActiveGroupKey(getGroupKeyForPage('tenants'));
       setTenantSearchRequest({
         field: normalizedField,
@@ -371,7 +384,10 @@ function AppContent() {
     if (currentPage === 'chat') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.chat}>
-          <Chat />
+          <Chat onClose={() => {
+            navigateToPage(previousPageRef.current);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }} />
         </ProtectedRoute>
       );
     }
@@ -585,7 +601,7 @@ function AppContent() {
                         key={item.page}
                         className={`nav-item nav-subitem ${currentPage === item.page ? 'active' : ''}`}
                         onClick={() => {
-                          setCurrentPage(item.page);
+                          navigateToPage(item.page);
                           setMobileMenuOpen(false);
                         }}
                       >
@@ -666,7 +682,7 @@ function AppContent() {
           aria-label="Open team chat"
           title="Open team chat"
           onClick={() => {
-            setCurrentPage('chat');
+            navigateToPage('chat');
             setMobileMenuOpen(false);
             setUserMenuOpen(false);
             window.scrollTo({ top: 0, behavior: 'smooth' });
