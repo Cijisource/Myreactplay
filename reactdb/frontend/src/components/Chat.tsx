@@ -19,6 +19,11 @@ type ChatMessage = {
   media: ChatMedia[];
 };
 
+type ChatMessagePage = {
+  messages: ChatMessage[];
+  hasMore: boolean;
+};
+
 type ChatSearchPagination = {
   page: number;
   pageSize: number;
@@ -28,6 +33,37 @@ type ChatSearchPagination = {
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
+
+const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => {
+  const byId = new Map(current.map((message) => [message.id, message]));
+  let changed = false;
+  incoming.forEach((message) => {
+    const existing = byId.get(message.id);
+    const messageUnchanged = existing &&
+      existing.userId === message.userId &&
+      existing.username === message.username &&
+      existing.message === message.message &&
+      existing.createdAt === message.createdAt &&
+      existing.media.length === message.media.length &&
+      existing.media.every((media, index) => {
+        const incomingMedia = message.media[index];
+        return media.id === incomingMedia.id &&
+          media.fileName === incomingMedia.fileName &&
+          media.mimeType === incomingMedia.mimeType &&
+          media.fileSize === incomingMedia.fileSize;
+      });
+
+    if (!messageUnchanged) {
+      byId.set(message.id, message);
+      changed = true;
+    }
+  });
+  if (!changed) return current;
+
+  return Array.from(byId.values()).sort((a, b) =>
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || b.id - a.id
+  );
+};
 
 function Chat({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
@@ -46,6 +82,8 @@ function Chat({ onClose }: { onClose: () => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [mediaUrls, setMediaUrls] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [sending, setSending] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,8 +92,11 @@ function Chat({ onClose }: { onClose: () => void }) {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
-  const endOfMessagesRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
+  const loadingOlderRef = useRef(false);
+  const hasLoadedOlderPageRef = useRef(false);
+  const previousScrollHeightRef = useRef<number | null>(null);
+  const touchPositionRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
@@ -73,17 +114,56 @@ function Chat({ onClose }: { onClose: () => void }) {
   const loadMessages = async () => {
     try {
       const response = await apiService.getChatMessages();
-      const incomingMessages: ChatMessage[] = response.data.messages;
-      setMessages((currentMessages) => {
-        const messagesUnchanged = currentMessages.length === incomingMessages.length &&
-          currentMessages.every((message, index) => message.id === incomingMessages[index].id);
-        return messagesUnchanged ? currentMessages : incomingMessages;
-      });
+      const page: ChatMessagePage = response.data;
+      setMessages((currentMessages) => mergeMessages(currentMessages, page.messages));
+      if (!hasLoadedOlderPageRef.current) {
+        setHasMoreOlder(page.hasMore);
+      }
       setError(null);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load chat messages.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadOlderMessages = async () => {
+    if (
+      !hasMoreOlder ||
+      loading ||
+      loadingOlderRef.current ||
+      searchResults !== null ||
+      messages.length === 0
+    ) {
+      return;
+    }
+
+    const oldestMessage = messages[messages.length - 1];
+    const thread = threadRef.current;
+    if (!thread) return;
+
+    loadingOlderRef.current = true;
+    previousScrollHeightRef.current = thread.scrollHeight;
+    setLoadingOlder(true);
+    try {
+      const response = await apiService.getChatMessages({
+        beforeCreatedAt: oldestMessage.createdAt,
+        beforeId: oldestMessage.id
+      });
+      const page: ChatMessagePage = response.data;
+      if (page.messages.length === 0) {
+        previousScrollHeightRef.current = null;
+      }
+      setMessages((currentMessages) => mergeMessages(currentMessages, page.messages));
+      setHasMoreOlder(page.hasMore);
+      hasLoadedOlderPageRef.current = true;
+      setError(null);
+    } catch (loadError) {
+      previousScrollHeightRef.current = null;
+      setError(loadError instanceof Error ? loadError.message : 'Unable to load older chat messages.');
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
     }
   };
 
@@ -123,10 +203,16 @@ function Chat({ onClose }: { onClose: () => void }) {
   }, [mediaKey]);
 
   useEffect(() => {
+    const thread = threadRef.current;
+    if (thread && previousScrollHeightRef.current !== null) {
+      thread.scrollTop += thread.scrollHeight - previousScrollHeightRef.current;
+      previousScrollHeightRef.current = null;
+    }
+
     if (searchResults !== null) {
       threadRef.current?.scrollTo({ top: 0 });
     } else if (shouldAutoScrollRef.current) {
-      endOfMessagesRef.current?.scrollIntoView({ behavior: 'smooth' });
+      threadRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [messages, mediaUrls, searchResults]);
 
@@ -342,7 +428,7 @@ function Chat({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const response = await apiService.sendChatMessage(formData, (progress) => setUploadProgress(progress));
-      setMessages((currentMessages) => [...currentMessages, response.data.message]);
+      setMessages((currentMessages) => mergeMessages(currentMessages, [response.data.message]));
       setText('');
       setFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -408,6 +494,93 @@ function Chat({ onClose }: { onClose: () => void }) {
             <span aria-hidden="true">×</span>
           </button>
         </div>
+
+        <form className="chat-composer" onSubmit={sendMessage}>
+          {files.length > 0 && (
+            <div className="chat-selected-files">
+              {files.map((file, index) => (
+                <span className="chat-selected-file" key={`${file.name}-${file.lastModified}`}>
+                  {file.name}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={() => setFiles((currentFiles) => currentFiles.filter((_, fileIndex) => fileIndex !== index))}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {(recording || recordingStarting) && (
+            <div className="chat-recording-status" role="status" aria-live="polite">
+              <span className={`chat-recording-indicator ${recordingStarting ? 'is-pending' : ''}`} />
+              <span>{recordingStarting ? 'Waiting for microphone' : 'Recording audio'}</span>
+              {recording && <time>{formatRecordingTime(recordingSeconds)}</time>}
+              {recording && <button type="button" onClick={stopRecording}>Stop recording</button>}
+            </div>
+          )}
+          <div className="chat-composer-row">
+            <label className={`chat-attach-button ${recording || recordingStarting || sending || files.length >= MAX_FILES ? 'is-disabled' : ''}`}>
+              <span aria-hidden="true">+</span>
+              <span className="chat-visually-hidden">Attach files</span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                disabled={recording || recordingStarting || sending || files.length >= MAX_FILES}
+                onChange={(event) => {
+                  addFiles(event.target.files);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+            <button
+              className={`chat-record-button ${recording ? 'is-recording' : ''}`}
+              type="button"
+              onClick={recording ? stopRecording : () => void startRecording()}
+              disabled={sending || recordingStarting || (!recording && files.length >= MAX_FILES)}
+              aria-label={recording ? 'Stop audio recording' : 'Start audio recording'}
+              title={recording ? 'Stop recording' : 'Record audio'}
+            >
+              {recording ? (
+                <span className="chat-record-stop-icon" aria-hidden="true" />
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="12" rx="3" />
+                  <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-4 0h8" />
+                </svg>
+              )}
+              <span className="chat-visually-hidden">{recording ? 'Stop recording' : 'Record audio'}</span>
+            </button>
+            <textarea
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Write a message…"
+              aria-label="Message"
+              maxLength={4000}
+              rows={2}
+              disabled={recording || recordingStarting || sending}
+            />
+            <button className="chat-send-button" type="submit" disabled={sending || (!text.trim() && files.length === 0)}>
+              {sending ? 'Sending…' : 'Send'}
+              {!sending && <span aria-hidden="true">↑</span>}
+            </button>
+          </div>
+          <div className="chat-composer-hint">
+            <span>Any file type · audio recording · up to 3 files · 25 MB each</span>
+            <span className="chat-character-count">{text.length}/4,000</span>
+          </div>
+          {uploadProgress !== null && (
+            <div className="chat-upload-status" role="status">
+              <span>Uploading attachments</span>
+              <progress max={100} value={uploadProgress}>{uploadProgress}%</progress>
+              <span>{uploadProgress}%</span>
+            </div>
+          )}
+        </form>
+
+        {error && <div className="chat-error" role="alert">{error}</div>}
 
         {searchOpen && (
           <form className="chat-search-panel" onSubmit={(event) => void runSearch(event)}>
@@ -497,9 +670,41 @@ function Chat({ onClose }: { onClose: () => void }) {
           aria-live="polite"
           onScroll={(event) => {
             const element = event.currentTarget;
-            shouldAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+            shouldAutoScrollRef.current = element.scrollTop < 80;
+            if (element.scrollHeight - element.scrollTop - element.clientHeight < 80) {
+              void loadOlderMessages();
+            }
+          }}
+          onWheel={(event) => {
+            const element = event.currentTarget;
+            if (
+              event.deltaY > 0 &&
+              element.scrollHeight - element.scrollTop - element.clientHeight < 80
+            ) {
+              void loadOlderMessages();
+            }
+          }}
+          onTouchStart={(event) => {
+            touchPositionRef.current = event.touches[0]?.clientY ?? null;
+          }}
+          onTouchMove={(event) => {
+            const touchY = event.touches[0]?.clientY;
+            const element = event.currentTarget;
+            if (
+              touchY !== undefined &&
+              touchPositionRef.current !== null &&
+              touchY < touchPositionRef.current &&
+              element.scrollHeight - element.scrollTop - element.clientHeight < 80
+            ) {
+              void loadOlderMessages();
+            }
+            touchPositionRef.current = touchY ?? null;
+          }}
+          onTouchEnd={() => {
+            touchPositionRef.current = null;
           }}
         >
+          {loadingOlder && <p className="chat-history-loading" role="status">Loading older messages…</p>}
           {loading && searchResults === null && <p className="chat-empty">Loading messages…</p>}
           {searching && <p className="chat-empty">Searching chat…</p>}
           {!loading && !searching && visibleMessages.length === 0 && searchResults !== null && (
@@ -574,95 +779,8 @@ function Chat({ onClose }: { onClose: () => void }) {
               </article>
             );
           })}
-          <div ref={endOfMessagesRef} />
         </div>
 
-        {error && <div className="chat-error" role="alert">{error}</div>}
-
-        <form className="chat-composer" onSubmit={sendMessage}>
-          {files.length > 0 && (
-            <div className="chat-selected-files">
-              {files.map((file, index) => (
-                <span className="chat-selected-file" key={`${file.name}-${file.lastModified}`}>
-                  {file.name}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${file.name}`}
-                    onClick={() => setFiles((currentFiles) => currentFiles.filter((_, fileIndex) => fileIndex !== index))}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          {(recording || recordingStarting) && (
-            <div className="chat-recording-status" role="status" aria-live="polite">
-              <span className={`chat-recording-indicator ${recordingStarting ? 'is-pending' : ''}`} />
-              <span>{recordingStarting ? 'Waiting for microphone' : 'Recording audio'}</span>
-              {recording && <time>{formatRecordingTime(recordingSeconds)}</time>}
-              {recording && <button type="button" onClick={stopRecording}>Stop recording</button>}
-            </div>
-          )}
-          <div className="chat-composer-row">
-            <label className={`chat-attach-button ${recording || recordingStarting || sending || files.length >= MAX_FILES ? 'is-disabled' : ''}`}>
-              <span aria-hidden="true">+</span>
-              <span className="chat-visually-hidden">Attach files</span>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                disabled={recording || recordingStarting || sending || files.length >= MAX_FILES}
-                onChange={(event) => {
-                  addFiles(event.target.files);
-                  event.target.value = '';
-                }}
-              />
-            </label>
-            <button
-              className={`chat-record-button ${recording ? 'is-recording' : ''}`}
-              type="button"
-              onClick={recording ? stopRecording : () => void startRecording()}
-              disabled={sending || recordingStarting || (!recording && files.length >= MAX_FILES)}
-              aria-label={recording ? 'Stop audio recording' : 'Start audio recording'}
-              title={recording ? 'Stop recording' : 'Record audio'}
-            >
-              {recording ? (
-                <span className="chat-record-stop-icon" aria-hidden="true" />
-              ) : (
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="9" y="3" width="6" height="12" rx="3" />
-                  <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-4 0h8" />
-                </svg>
-              )}
-              <span className="chat-visually-hidden">{recording ? 'Stop recording' : 'Record audio'}</span>
-            </button>
-            <textarea
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder="Write a message…"
-              aria-label="Message"
-              maxLength={4000}
-              rows={2}
-              disabled={recording || recordingStarting || sending}
-            />
-            <button className="chat-send-button" type="submit" disabled={sending || (!text.trim() && files.length === 0)}>
-              {sending ? 'Sending…' : 'Send'}
-              {!sending && <span aria-hidden="true">↑</span>}
-            </button>
-          </div>
-          <div className="chat-composer-hint">
-            <span>Any file type · audio recording · up to 3 files · 25 MB each</span>
-            <span className="chat-character-count">{text.length}/4,000</span>
-          </div>
-          {uploadProgress !== null && (
-            <div className="chat-upload-status" role="status">
-              <span>Uploading attachments</span>
-              <progress max={100} value={uploadProgress}>{uploadProgress}%</progress>
-              <span>{uploadProgress}%</span>
-            </div>
-          )}
-        </form>
       </div>
     </section>
   );

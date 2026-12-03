@@ -490,7 +490,8 @@ export const apiService = {
   getTables: () => api.get('/tables'),
 
   // Chat APIs
-  getChatMessages: () => api.get('/chat/messages'),
+  getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>
+    api.get('/chat/messages', { params }),
   searchChatMessages: (params: {
     q?: string;
     sender?: string;

@@ -1649,10 +1649,26 @@ const requireRole = (allowedRoles: string[]) => {
 // ==================== END MIDDLEWARE ====================
 
 type ChatMediaUpload = Express.Multer.File;
+const CHAT_MESSAGE_PAGE_SIZE = 100;
+const CHAT_MESSAGE_INITIAL_PAGE_SIZE = 3;
 
 app.get('/api/chat/messages', verifyToken, async (req: Request, res: Response) => {
+  const beforeCreatedAt = typeof req.query.beforeCreatedAt === 'string' ? req.query.beforeCreatedAt : '';
+  const beforeId = req.query.beforeId === undefined ? null : Number(req.query.beforeId);
+  const pageSize = beforeCreatedAt ? CHAT_MESSAGE_PAGE_SIZE : CHAT_MESSAGE_INITIAL_PAGE_SIZE;
+
+  if (
+    (Boolean(beforeCreatedAt) !== (beforeId !== null)) ||
+    (beforeId !== null && (!Number.isSafeInteger(beforeId) || beforeId < 1 || beforeId > 2147483647)) ||
+    (beforeCreatedAt && Number.isNaN(new Date(beforeCreatedAt).getTime()))
+  ) {
+    return res.status(400).json({ error: 'A valid beforeCreatedAt and beforeId cursor is required.' });
+  }
+
   try {
     const result = await getPool().request()
+      .input('beforeCreatedAt', sql.DateTime2, beforeCreatedAt ? new Date(beforeCreatedAt) : null)
+      .input('beforeId', sql.Int, beforeId)
       .query(`
         SELECT
           recent.Id AS messageId,
@@ -1665,12 +1681,15 @@ app.get('/api/chat/messages', verifyToken, async (req: Request, res: Response) =
           media.MimeType AS mimeType,
           media.FileSize AS fileSize
         FROM (
-          SELECT TOP (100) Id, UserId, Username, MessageText, CreatedAt
+          SELECT TOP (${pageSize + 1}) Id, UserId, Username, MessageText, CreatedAt
           FROM dbo.ChatMessages
+          WHERE @beforeCreatedAt IS NULL
+            OR CreatedAt < @beforeCreatedAt
+            OR (CreatedAt = @beforeCreatedAt AND Id < @beforeId)
           ORDER BY CreatedAt DESC, Id DESC
         ) AS recent
         LEFT JOIN dbo.ChatMessageMedia AS media ON media.MessageId = recent.Id
-        ORDER BY recent.CreatedAt ASC, recent.Id ASC, media.Id ASC
+        ORDER BY recent.CreatedAt DESC, recent.Id DESC, media.Id ASC
       `);
 
     const messageMap = new Map<number, {
@@ -1706,7 +1725,10 @@ app.get('/api/chat/messages', verifyToken, async (req: Request, res: Response) =
       }
     }
 
-    return res.json({ messages: Array.from(messageMap.values()) });
+    const allMessages = Array.from(messageMap.values());
+    const hasMore = allMessages.length > pageSize;
+    const messages = allMessages.slice(0, pageSize);
+    return res.json({ messages, hasMore });
   } catch (error) {
     console.error('[Chat] Failed to retrieve messages:', error);
     return res.status(500).json({ error: 'Failed to retrieve chat messages' });
