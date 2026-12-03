@@ -488,6 +488,30 @@ export const apiService = {
   getHealth: () => api.get('/health'),
   getDatabaseStatus: () => api.get('/database/status'),
   getTables: () => api.get('/tables'),
+
+  // Chat APIs
+  getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>
+    api.get('/chat/messages', { params }),
+  searchChatMessages: (params: {
+    q?: string;
+    sender?: string;
+    from?: string;
+    to?: string;
+    attachmentsOnly?: boolean;
+    page?: number;
+    pageSize?: number;
+  }) => api.get('/chat/search', { params }),
+  sendChatMessage: (formData: FormData, onProgress?: (progress: number) => void) =>
+    xhrRequestWithAuthRetry(
+      'POST',
+      `${API_URL}/chat/messages`,
+      formData,
+      (responseText) => JSON.parse(responseText),
+      onProgress
+    ),
+  toggleChatMessageReaction: (messageId: number, emoji: string) =>
+    api.post(`/chat/messages/${messageId}/reactions`, { emoji }),
+  getChatMedia: (mediaId: number) => api.get(`/chat/media/${mediaId}`, { responseType: 'blob' }),
   
   // Authentication APIs
   login: (username: string, password: string) => 
