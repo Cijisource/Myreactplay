@@ -310,6 +310,17 @@ const miscellaneousUpload = multer({
   }
 });
 
+const chatPreviewMimeTypes = new Set([
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+  'video/mp4', 'video/webm', 'video/quicktime'
+]);
+
+const chatMediaUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024, files: 3, fields: 1, fieldSize: 4000 },
+  fileFilter: (_req, _file, cb) => cb(null, true)
+});
+
 // Middleware
 app.use(cors({
   origin: '*',
@@ -1634,6 +1645,204 @@ const requireRole = (allowedRoles: string[]) => {
 };
 
 // ==================== END MIDDLEWARE ====================
+
+type ChatMediaUpload = Express.Multer.File;
+
+app.get('/api/chat/messages', verifyToken, async (req: Request, res: Response) => {
+  try {
+    const result = await getPool().request()
+      .query(`
+        SELECT
+          recent.Id AS messageId,
+          recent.UserId AS userId,
+          recent.Username AS username,
+          recent.MessageText AS messageText,
+          recent.CreatedAt AS createdAt,
+          media.Id AS mediaId,
+          media.FileName AS fileName,
+          media.MimeType AS mimeType,
+          media.FileSize AS fileSize
+        FROM (
+          SELECT TOP (100) Id, UserId, Username, MessageText, CreatedAt
+          FROM dbo.ChatMessages
+          ORDER BY CreatedAt DESC, Id DESC
+        ) AS recent
+        LEFT JOIN dbo.ChatMessageMedia AS media ON media.MessageId = recent.Id
+        ORDER BY recent.CreatedAt ASC, recent.Id ASC, media.Id ASC
+      `);
+
+    const messageMap = new Map<number, {
+      id: number;
+      userId: number;
+      username: string;
+      message: string | null;
+      createdAt: Date;
+      media: Array<{ id: number; fileName: string; mimeType: string; fileSize: number }>;
+    }>();
+
+    for (const row of result.recordset) {
+      let message = messageMap.get(row.messageId);
+      if (!message) {
+        message = {
+          id: row.messageId,
+          userId: row.userId,
+          username: row.username,
+          message: row.messageText,
+          createdAt: row.createdAt,
+          media: []
+        };
+        messageMap.set(row.messageId, message);
+      }
+
+      if (row.mediaId !== null) {
+        message.media.push({
+          id: row.mediaId,
+          fileName: row.fileName,
+          mimeType: row.mimeType,
+          fileSize: Number(row.fileSize)
+        });
+      }
+    }
+
+    return res.json({ messages: Array.from(messageMap.values()) });
+  } catch (error) {
+    console.error('[Chat] Failed to retrieve messages:', error);
+    return res.status(500).json({ error: 'Failed to retrieve chat messages' });
+  }
+});
+
+app.post('/api/chat/messages', verifyToken, (req: Request, res: Response) => {
+  chatMediaUpload.array('media', 3)(req, res, async (uploadError: unknown) => {
+    if (uploadError) {
+      const error = uploadError as { code?: string; message?: string };
+      if (
+        error.code === 'LIMIT_FILE_SIZE' ||
+        error.code === 'LIMIT_FILE_COUNT' ||
+        error.code === 'LIMIT_FIELD_VALUE' ||
+        error.code === 'LIMIT_UNEXPECTED_FILE'
+      ) {
+        return res.status(413).json({ error: 'Upload exceeds the limit of 3 files or 25 MB per file.' });
+      }
+      return res.status(400).json({ error: error.message || 'Invalid chat attachment' });
+    }
+
+    const text = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+    const files = (req.files || []) as ChatMediaUpload[];
+    const user = (req as any).user as { id?: number; username?: string };
+    const userId = Number(user.id);
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(401).json({ error: 'User session is invalid' });
+    }
+
+    if (text.length > 4000) {
+      return res.status(400).json({ error: 'Messages cannot exceed 4,000 characters.' });
+    }
+
+    if (!text && files.length === 0) {
+      return res.status(400).json({ error: 'Enter a message or attach at least one file.' });
+    }
+
+    const transaction = new sql.Transaction(getPool());
+    try {
+      await transaction.begin();
+
+      const insertMessage = await new sql.Request(transaction)
+        .input('userId', sql.Int, userId)
+        .input('username', sql.NVarChar(255), user.username || 'User')
+        .input('message', sql.NVarChar(4000), text || null)
+        .query(`
+          INSERT INTO dbo.ChatMessages (UserId, Username, MessageText)
+          OUTPUT INSERTED.Id AS id, INSERTED.CreatedAt AS createdAt
+          VALUES (@userId, @username, @message)
+        `);
+
+      const insertedMessage = insertMessage.recordset[0];
+      const attachments: Array<{ id: number; fileName: string; mimeType: string; fileSize: number }> = [];
+      for (const file of files) {
+        const fileName = file.originalname.replace(/[\\/\u0000-\u001f\u007f]/g, '').trim().slice(0, 255) || 'attachment';
+        const uploadedMimeType = file.mimetype.toLowerCase();
+        const mimeType = chatPreviewMimeTypes.has(uploadedMimeType) ? uploadedMimeType : 'application/octet-stream';
+        const insertedMedia = await new sql.Request(transaction)
+          .input('messageId', sql.Int, insertedMessage.id)
+          .input('fileName', sql.NVarChar(255), fileName)
+          .input('mimeType', sql.VarChar(100), mimeType)
+          .input('fileSize', sql.BigInt, file.size)
+          .input('content', sql.VarBinary(sql.MAX), file.buffer)
+          .query(`
+            INSERT INTO dbo.ChatMessageMedia (MessageId, FileName, MimeType, FileSize, Content)
+            OUTPUT INSERTED.Id AS id
+            VALUES (@messageId, @fileName, @mimeType, @fileSize, @content)
+          `);
+        attachments.push({
+          id: insertedMedia.recordset[0].id,
+          fileName,
+          mimeType,
+          fileSize: file.size
+        });
+      }
+
+      await transaction.commit();
+      return res.status(201).json({
+        message: {
+          id: insertedMessage.id,
+          userId,
+          username: user.username || 'User',
+          message: text || null,
+          createdAt: insertedMessage.createdAt,
+          media: attachments
+        }
+      });
+    } catch (error) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackError) {
+        console.error('[Chat] Failed to rollback message transaction:', rollbackError);
+      }
+      console.error('[Chat] Failed to save message:', error);
+      return res.status(500).json({ error: 'Failed to save chat message and attachments' });
+    }
+  });
+});
+
+app.get('/api/chat/media/:mediaId', verifyToken, async (req: Request, res: Response) => {
+  const mediaId = Number(req.params.mediaId);
+  if (!Number.isSafeInteger(mediaId) || mediaId <= 0) {
+    return res.status(400).json({ error: 'Invalid media id' });
+  }
+
+  try {
+    const result = await getPool().request()
+      .input('mediaId', sql.Int, mediaId)
+      .query(`
+        /* Avoid retaining VARBINARY(MAX) file contents in the API query cache. */
+        SELECT FileName AS fileName, MimeType AS mimeType, Content AS content
+        FROM dbo.ChatMessageMedia
+        WHERE Id = @mediaId
+      `);
+    if (!result.recordset.length) {
+      return res.status(404).json({ error: 'Chat attachment not found' });
+    }
+
+    const media = result.recordset[0];
+    const canPreview = chatPreviewMimeTypes.has(String(media.mimeType).toLowerCase());
+    res.setHeader('Content-Type', canPreview ? media.mimeType : 'application/octet-stream');
+    if (canPreview) {
+      res.setHeader('Content-Disposition', 'inline');
+    } else {
+      const encodedFileName = encodeURIComponent(media.fileName).replace(/[!'()*]/g, (character: string) =>
+        `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+      );
+      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodedFileName}`);
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(media.content);
+  } catch (error) {
+    console.error('[Chat] Failed to retrieve attachment:', error);
+    return res.status(500).json({ error: 'Failed to retrieve chat attachment' });
+  }
+});
 
 // Room Occupancy Endpoint
 

@@ -26,8 +26,9 @@ import ActiveSessionsManagement from './components/ActiveSessionsManagement';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import type { SearchField } from './components/TenantSearchFilters';
+import Chat from './components/Chat';
 
-type Page = 'home' | 'diagnostic' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
+type Page = 'home' | 'chat' | 'diagnostic' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
 
 type NavItem = {
   page: Page;
@@ -44,6 +45,7 @@ type NavGroup = {
 // Role requirements for each screen
 const SCREEN_ROLES: Record<Page, string[]> = {
   home: [],
+  chat: [],
   diagnostic: ['admin'],
   'rental-collection': ['admin', 'manager', 'accountant', 'property_manager'],
   tenants: ['admin', 'manager', 'property_manager', 'accountant'],
@@ -72,6 +74,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Overview',
     items: [
       { page: 'home', label: 'Home', roles: SCREEN_ROLES.home },
+      { page: 'chat', label: 'Chat', roles: SCREEN_ROLES.chat },
       { page: 'occupancy', label: 'Room Vacancy Status', roles: SCREEN_ROLES.occupancy },
       { page: 'daily-status', label: 'Daily Status', roles: SCREEN_ROLES['daily-status'] },
       { page: 'cleaning-status', label: 'Cleaning Status', roles: SCREEN_ROLES['cleaning-status'] },
@@ -365,6 +368,14 @@ function AppContent() {
   };
 
   const renderPage = () => {
+    if (currentPage === 'chat') {
+      return (
+        <ProtectedRoute requiredRoles={SCREEN_ROLES.chat}>
+          <Chat />
+        </ProtectedRoute>
+      );
+    }
+
     if (currentPage === 'diagnostic') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.diagnostic}>
@@ -648,6 +659,26 @@ function AppContent() {
       <div className={currentPage === 'home' ? 'main-content' : 'main-content with-top-space'}>
         {renderPage()}
       </div>
+      {currentPage !== 'chat' && (
+        <button
+          className="floating-chat-launcher"
+          type="button"
+          aria-label="Open team chat"
+          title="Open team chat"
+          onClick={() => {
+            setCurrentPage('chat');
+            setMobileMenuOpen(false);
+            setUserMenuOpen(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" />
+            <path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" />
+          </svg>
+          <span className="floating-chat-tooltip" aria-hidden="true">Team chat</span>
+        </button>
+      )}
     </>
   );
 }

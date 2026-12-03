@@ -488,6 +488,18 @@ export const apiService = {
   getHealth: () => api.get('/health'),
   getDatabaseStatus: () => api.get('/database/status'),
   getTables: () => api.get('/tables'),
+
+  // Chat APIs
+  getChatMessages: () => api.get('/chat/messages'),
+  sendChatMessage: (formData: FormData, onProgress?: (progress: number) => void) =>
+    xhrRequestWithAuthRetry(
+      'POST',
+      `${API_URL}/chat/messages`,
+      formData,
+      (responseText) => JSON.parse(responseText),
+      onProgress
+    ),
+  getChatMedia: (mediaId: number) => api.get(`/chat/media/${mediaId}`, { responseType: 'blob' }),
   
   // Authentication APIs
   login: (username: string, password: string) => 
