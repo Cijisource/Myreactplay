@@ -342,7 +342,7 @@ const getDateInputValue = (date: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
-const getGuestCheckinCacheKey = (mode: 'daily' | 'weekly' | 'monthly', date: string): string =>
+const getGuestCheckinCacheKey = (mode: 'daily' | 'weekly' | 'monthly' | 'yearly', date: string): string =>
   `${guestCheckinEntriesCachePrefix}:${mode}:${date}`;
 
 const readGuestCheckinCache = <T,>(key: string): T | null => {
@@ -392,15 +392,49 @@ const guestCheckinFileSlots: Array<{ key: GuestCheckinFileField; label: string; 
   { key: 'photo10', label: 'Photo 10', type: 'photo' }
 ];
 
+const getGuestFileUploadTimestamp = (filePath: string | undefined): number | null => {
+  if (!filePath) return null;
+  const fileName = filePath.split(/[?#]/, 1)[0].split('/').pop() || '';
+  const timestamp = fileName.match(/-(\d{13})-\d+(?:\.[^.]+)?$/)?.[1];
+  return timestamp ? Number(timestamp) : null;
+};
+
+const formatGuestFileUploadTime = (timestamp: number): string =>
+  new Date(timestamp).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+
 function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: GuestFileUploadSectionProps) {
   const [selectedFiles, setSelectedFiles] = useState<Partial<Record<GuestCheckinFileField, File | null>>>({});
   const [camera, setCamera] = useState<GuestCheckinFileField | null>(null);
   const [selectedPreview, setSelectedPreview] = useState<string | null>(null);
 
-  const previewFiles = guestCheckinFileSlots.filter((slot) => {
+  const availablePreviewFiles = guestCheckinFileSlots.filter((slot) => {
     const previewValue = guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined;
     return Boolean(previewValue);
   });
+  const proofFiles = availablePreviewFiles.filter((slot) => slot.type === 'proof');
+  const proofFilesWithUploadTime = proofFiles
+    .map((slot, index) => ({
+      slot,
+      index,
+      timestamp: getGuestFileUploadTimestamp(
+        guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined
+      )
+    }));
+  const previewFiles = [
+    ...proofFilesWithUploadTime.filter((file) => file.timestamp !== null)
+      .sort((left, right) => (left.timestamp ?? 0) - (right.timestamp ?? 0))
+      .map((file) => file.slot),
+    ...proofFilesWithUploadTime.filter((file) => file.timestamp === null)
+      .sort((left, right) => left.index - right.index)
+      .map((file) => file.slot),
+    ...availablePreviewFiles.filter((slot) => slot.type === 'photo')
+  ];
 
   const hasFiles = Object.values(selectedFiles).some(Boolean);
 
@@ -469,6 +503,8 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
           if (!previewUrl) return null;
           const resolvedPreviewUrl = getGuestCheckinFileUrl(previewUrl);
           const isProofSlot = slot.type === 'proof';
+          const uploadTimestamp = getGuestFileUploadTimestamp(previewUrl);
+          const uploadDate = uploadTimestamp !== null ? new Date(uploadTimestamp) : null;
           return (
             <button
               key={slot.key}
@@ -486,6 +522,19 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
                 onError={(e) => { (e.target as HTMLImageElement).src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="9" fill="#64748b" font-family="Arial">Image</text></svg>'); }}
               />
               <span className="guest-document-label">{slot.label}</span>
+              {uploadDate && Number.isFinite(uploadDate.getTime()) && (
+                <time
+                  className="guest-document-upload-time"
+                  dateTime={uploadDate.toISOString()}
+                  title={`Uploaded ${uploadDate.toLocaleString()}`}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M8 4.5V8l2.25 1.5" />
+                  </svg>
+                  {formatGuestFileUploadTime(uploadDate.getTime())}
+                </time>
+              )}
             </button>
           );
         })}
@@ -574,7 +623,7 @@ export default function GuestCheckinManagement() {
   const [statuses, setStatuses] = useState<DailyStatus[]>(() => readGuestCheckinCache<DailyStatus[]>(guestCheckinStatusesCacheKey) || []);
   const [rooms, setRooms] = useState<Room[]>(() => readGuestCheckinCache<Room[]>(guestCheckinRoomsCacheKey) || []);
   const [selectedDate, setSelectedDate] = useState<string>(initialDate);
-  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
+  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [showAddGuestForm, setShowAddGuestForm] = useState(false);
   const [guestCheckins, setGuestCheckins] = useState<GuestCheckIn[]>(() =>
     readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate)) || []
@@ -596,8 +645,10 @@ export default function GuestCheckinManagement() {
   } | null>(null);
   const [guestSearchLoading, setGuestSearchLoading] = useState(false);
   const [collapsedGuestIds, setCollapsedGuestIds] = useState<Record<number, boolean>>({});
+  const [checkedOutGroupCollapsed, setCheckedOutGroupCollapsed] = useState(true);
   const [guestCardTabs, setGuestCardTabs] = useState<Record<number, 'overview' | 'documents'>>({});
   const [phoneValidationTriggered, setPhoneValidationTriggered] = useState(false);
+  const [stayMeterNow, setStayMeterNow] = useState(() => Date.now());
 
   const [formData, setFormData] = useState({
     guestName: '',
@@ -948,56 +999,26 @@ export default function GuestCheckinManagement() {
     }
   };
 
-  const fetchConsolidatedGuestCheckins = async (mode: 'weekly' | 'monthly') => {
+  const fetchConsolidatedGuestCheckins = async (mode: 'weekly' | 'monthly' | 'yearly') => {
     if (!selectedDate) {
       setGuestCheckins([]);
       return;
     }
 
     const baseDate = parseDateOnly(selectedDate);
-    let start = new Date(baseDate);
-    let end = new Date(baseDate);
+    let start: Date;
+    let end: Date;
 
     if (mode === 'weekly') {
       const weekRange = getWeekRangeForDate(baseDate);
       start = weekRange.weekStart;
       end = weekRange.weekEnd;
+    } else if (mode === 'yearly') {
+      start = new Date(baseDate.getFullYear(), 0, 1);
+      end = new Date(baseDate.getFullYear(), 11, 31, 23, 59, 59, 999);
     } else {
-      start.setDate(1);
-      end.setMonth(baseDate.getMonth() + 1, 0);
-      start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
-    }
-
-    if (mode === 'weekly') {
-      const targetStatuses = statuses.filter(s => {
-        const d = parseDateOnly(s.date);
-        return d >= start && d <= end;
-      });
-
-      try {
-        setLoading(true);
-        setError(null);
-
-        const responses = await Promise.all(
-          targetStatuses.map(async (s) => {
-            const response = await apiService.getDailyGuestCheckins(s.id);
-            const rows: GuestCheckIn[] = Array.isArray(response.data) ? response.data : [];
-            return rows.map(row => ({ ...row, statusDate: s.date }));
-          })
-        );
-
-        const merged = responses.flat().sort(
-          (a, b) => new Date(b.checkInTime).getTime() - new Date(a.checkInTime).getTime()
-        );
-        setGuestCheckins(merged);
-        writeGuestCheckinCache(getGuestCheckinCacheKey('weekly', selectedDate), merged);
-      } catch (err) {
-        setError(getErrorMessage(err, 'Failed to load weekly consolidated guest check-ins'));
-      } finally {
-        setLoading(false);
-      }
-      return;
+      start = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1);
+      end = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0, 23, 59, 59, 999);
     }
 
     const targetStatuses = statuses.filter(s => {
@@ -1022,7 +1043,7 @@ export default function GuestCheckinManagement() {
       );
       setGuestCheckins(merged);
       setPreviousGuestHistory((previous) => mergeGuestHistory(previous, merged));
-      writeGuestCheckinCache(getGuestCheckinCacheKey('monthly', selectedDate), merged);
+      writeGuestCheckinCache(getGuestCheckinCacheKey(mode, selectedDate), merged);
     } catch (err) {
       setError(getErrorMessage(err, `Failed to load ${mode} consolidated guest check-ins`));
     } finally {
@@ -1098,6 +1119,7 @@ export default function GuestCheckinManagement() {
     const today = new Date();
     const todayValue = getDateInputValue(today);
     const firstOfMonth = getFirstDayOfMonthForDate(today);
+    const firstOfYear = `${today.getFullYear()}-01-01`;
 
     if (viewMode === 'daily') {
       setSelectedDate((prev) => prev || todayValue);
@@ -1106,6 +1128,8 @@ export default function GuestCheckinManagement() {
       setSelectedDate((prev) => prev || todayValue);
     } else if (viewMode === 'monthly') {
       setSelectedDate((prev) => prev || firstOfMonth);
+    } else if (viewMode === 'yearly') {
+      setSelectedDate((prev) => prev || firstOfYear);
     }
   }, [viewMode]);
 
@@ -1311,32 +1335,45 @@ export default function GuestCheckinManagement() {
   };
 
   const calculateStayDays = (checkInTime: string, checkoutDate: string): number => {
-    const checkIn = new Date(checkInTime);
-    const checkout = new Date(buildCheckoutDateTimeIso(checkoutDate));
-    if (isNaN(checkIn.getTime()) || isNaN(checkout.getTime())) {
-      return 0;
-    }
-
-    const diffMs = checkout.getTime() - checkIn.getTime();
-    if (diffMs < 0) {
-      return 0;
-    }
-
-    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    return calculateStayDaysUntil(
+      checkInTime,
+      new Date(buildCheckoutDateTimeIso(checkoutDate)).getTime()
+    );
   };
 
-  const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
+  const calculateStayDaysUntil = (checkInTime: string, endTime: number): number => {
+    const checkInTimestamp = new Date(checkInTime).getTime();
+    if (!Number.isFinite(checkInTimestamp) || !Number.isFinite(endTime) || endTime < checkInTimestamp) {
+      return 0;
+    }
+
+    return Math.ceil((endTime - checkInTimestamp) / (1000 * 60 * 60 * 24));
+  };
+
+  const getGuestStayDays = (guest: GuestCheckIn): number => {
+    const checkInTimestamp = new Date(guest.checkInTime).getTime();
+    const endTime = guest.checkOutTime ? new Date(guest.checkOutTime).getTime() : stayMeterNow;
+    if (!Number.isFinite(checkInTimestamp) || !Number.isFinite(endTime) || endTime < checkInTimestamp) {
+      return 0;
+    }
+
+    return Math.max(1, calculateStayDaysUntil(guest.checkInTime, endTime));
+  };
+
+  const calculateRentForDays = (baseDailyRent: number, stayDays: number): number => {
     if (!baseDailyRent || baseDailyRent < 0) {
       return 0;
     }
 
-    const stayDays = calculateStayDays(checkInTime, checkoutDate);
     if (stayDays <= 0) {
       return 0;
     }
 
-    const totalRent = baseDailyRent * stayDays;
-    return Math.round(totalRent * 100) / 100;
+    return Math.round(baseDailyRent * stayDays * 100) / 100;
+  };
+
+  const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
+    return calculateRentForDays(baseDailyRent, calculateStayDays(checkInTime, checkoutDate));
   };
 
   const buildCheckoutDateTimeIso = (checkoutDate: string): string => {
@@ -1372,6 +1409,11 @@ export default function GuestCheckinManagement() {
 
     await refreshGuestSearchResults();
   };
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setStayMeterNow(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const handleCheckout = async (guest: GuestCheckIn) => {
     if (!guest.dailyStatusId) {
@@ -1637,30 +1679,47 @@ export default function GuestCheckinManagement() {
               className="sort-select"
               value={viewMode}
               onChange={(e) => {
-                const nextMode = e.target.value as 'daily' | 'weekly' | 'monthly';
+                const nextMode = e.target.value as 'daily' | 'weekly' | 'monthly' | 'yearly';
                 setViewMode(nextMode);
                 if (nextMode !== 'daily') {
                   setShowAddGuestForm(false);
+                }
+                if (nextMode === 'yearly') {
+                  setSelectedDate(`${selectedDate.slice(0, 4)}-01-01`);
+                } else if (nextMode === 'monthly') {
+                  setSelectedDate(`${selectedDate.slice(0, 7)}-01`);
                 }
               }}
             >
               <option value="daily">Daily View</option>
               <option value="weekly">Weekly Consolidated</option>
               <option value="monthly">Monthly Consolidated</option>
+              <option value="yearly">Yearly Consolidated</option>
             </select>
           </label>
 
           <label className="guest-checkin-filter-label">
-            <span>{viewMode === 'daily' ? 'Date' : viewMode === 'monthly' ? 'Month' : 'Week'}</span>
+            <span>
+              {viewMode === 'daily' ? 'Date' : viewMode === 'monthly' ? 'Month' : viewMode === 'yearly' ? 'Year' : 'Week'}
+            </span>
             <input
-              type={viewMode === 'monthly' ? 'month' : 'date'}
+              type={viewMode === 'monthly' ? 'month' : viewMode === 'yearly' ? 'number' : 'date'}
               className="sort-select"
-              value={viewMode === 'monthly' ? selectedDate.slice(0, 7) : selectedDate}
+              value={viewMode === 'monthly'
+                ? selectedDate.slice(0, 7)
+                : viewMode === 'yearly'
+                  ? selectedDate.slice(0, 4)
+                  : selectedDate}
+              min={viewMode === 'yearly' ? '1900' : undefined}
+              max={viewMode === 'yearly' ? '9999' : undefined}
+              step={viewMode === 'yearly' ? '1' : undefined}
               onChange={(e) => {
                 const selectedValue = e.target.value;
                 const nextDate = viewMode === 'monthly'
                   ? (selectedValue ? `${selectedValue}-01` : '')
-                  : selectedValue;
+                  : viewMode === 'yearly'
+                    ? (/^\d{4}$/.test(selectedValue) ? `${selectedValue}-01-01` : '')
+                    : selectedValue;
                 setSelectedDate(nextDate);
                 if (showAddGuestForm) {
                   setFormData((prev) => ({ ...prev, checkInDate: nextDate }));
@@ -1706,27 +1765,35 @@ export default function GuestCheckinManagement() {
           </div>
         </div>
 
-        <button
-          className="btn btn-secondary"
-          onClick={() => {
-            if (viewMode === 'daily') {
-              fetchGuestCheckins(selectedStatus ? selectedStatus.id : null);
-              return;
-            }
-            fetchConsolidatedGuestCheckins(viewMode);
-          }}
-          disabled={!selectedDate || loading}
-        >
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="guest-checkin-refresh-control">
+          <button
+            className="btn btn-secondary guest-checkin-refresh-button"
+            onClick={() => {
+              if (viewMode === 'daily') {
+                fetchGuestCheckins(selectedStatus ? selectedStatus.id : null);
+                return;
+              }
+              fetchConsolidatedGuestCheckins(viewMode);
+            }}
+            disabled={!selectedDate || loading}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+          {loading && (
+            <span className="guest-checkin-refresh-progress" role="progressbar" aria-label="Refreshing guest check-ins">
+              <span />
+            </span>
+          )}
+        </div>
       </div>
 
-      {selectedStatus && (
+      {(selectedStatus || viewMode !== 'daily') && (
         <div className="filter-info guest-checkin-filter-info guest-checkin-status-bar">
           <p>
-            {viewMode === 'daily' && `Managing guest entries for ${new Date(selectedStatus.date).toLocaleDateString()}`}
-            {viewMode === 'weekly' && `Weekly consolidated view around ${new Date(selectedStatus.date).toLocaleDateString()}`}
-            {viewMode === 'monthly' && `Monthly consolidated view for ${new Date(selectedStatus.date).toLocaleDateString()}`}
+            {viewMode === 'daily' && selectedStatus && `Managing guest entries for ${new Date(selectedStatus.date).toLocaleDateString()}`}
+            {viewMode === 'weekly' && `Weekly consolidated view around ${new Date(selectedDate).toLocaleDateString()}`}
+            {viewMode === 'monthly' && `Monthly consolidated view for ${new Date(`${selectedDate.slice(0, 7)}-02`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
+            {viewMode === 'yearly' && `Yearly consolidated view for ${selectedDate.slice(0, 4)}`}
           </p>
           <p>
             {phoneFilter.trim()
@@ -2010,23 +2077,40 @@ export default function GuestCheckinManagement() {
           </div>
         ) : (
           <div className="items-grid guest-checkin-list-grid">
-            {[...activeGuestCheckins, ...checkedOutGuestCheckins].map((guest, index, groupedGuests) => {
+            {activeGuestCheckins.length > 0 && (
+              <h3 className="guest-checkin-group-heading active-guests-heading">
+                Active Guests ({activeGuestCheckins.length})
+              </h3>
+            )}
+            {[...activeGuestCheckins, ...checkedOutGuestCheckins].map((guest, index) => {
               const isCheckedOut = Boolean(guest.checkOutTime);
+              const isFirstCheckedOut = isCheckedOut && index === activeGuestCheckins.length;
               const isCollapsed = collapsedGuestIds[guest.id] ?? true;
-              const isFirstCheckedOut = isCheckedOut && !groupedGuests[index - 1]?.checkOutTime;
+              const stayDays = getGuestStayDays(guest);
               return (
                 <Fragment key={guest.id}>
-                  {index === 0 && (
-                    <h3 className="guest-checkin-group-heading active-guests-heading">
-                      Active Guests ({activeGuestCheckins.length})
-                    </h3>
-                  )}
                   {isFirstCheckedOut && (
                     <h3 className="guest-checkin-group-heading checked-out-guests-heading">
-                      Checked-Out Guests ({checkedOutGuestCheckins.length})
+                      <button
+                        type="button"
+                        className="guest-checkin-group-toggle"
+                        aria-expanded={!checkedOutGroupCollapsed}
+                        onClick={() => setCheckedOutGroupCollapsed((collapsed) => !collapsed)}
+                      >
+                        <span>Checked-Out Guests ({checkedOutGuestCheckins.length})</span>
+                        <svg
+                          className={checkedOutGroupCollapsed ? '' : 'is-expanded'}
+                          viewBox="0 0 20 20"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <path d="m6.5 8 3.5 3.5L13.5 8" />
+                        </svg>
+                      </button>
                     </h3>
                   )}
-                <div className={`item-card guest-checkin-card${isCollapsed ? ' is-collapsed' : ''}${isCheckedOut ? ' checked-out' : ''}`}>
+                  {(!isCheckedOut || !checkedOutGroupCollapsed) && (
+                    <div className={`item-card guest-checkin-card${isCollapsed ? ' is-collapsed' : ''}${isCheckedOut ? ' checked-out' : ''}`}>
                   <div className="item-header">
                     <div className="guest-card-title-block">
                       <div className="guest-card-person">
@@ -2063,10 +2147,24 @@ export default function GuestCheckinManagement() {
                             )
                             : 'No room assigned'}
                         </span>
-                        <span className="guest-summary-checkin">
+                        <span className="guest-summary-checkin guest-summary-date">
                           <span aria-hidden="true">◷</span>
                           Check-in: {new Date(guest.checkInTime).toLocaleString()}
                         </span>
+                        <div className="guest-summary-stay">
+                          <span
+                            className="guest-stay-battery"
+                            role="img"
+                            aria-label={`Stayed ${stayDays} day${stayDays === 1 ? '' : 's'}`}
+                            title={`${stayDays} day${stayDays === 1 ? '' : 's'} stayed`}
+                          >
+                            <span
+                              className="guest-stay-battery-fill"
+                              style={{ width: `${Math.min(stayDays, 7) / 7 * 100}%` }}
+                            />
+                          </span>
+                          <strong>{stayDays} day{stayDays === 1 ? '' : 's'}</strong>
+                        </div>
                       </div>
                     </div>
                     <div className="item-actions">
@@ -2253,12 +2351,12 @@ export default function GuestCheckinManagement() {
                                   <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0f172a' }}>{guest.visitingRoomNo || 'N/A'}</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>Check-In</span>
-                                  <span style={{ fontSize: '1.05rem', fontWeight: 700, color: '#0f172a' }}>{new Date(guest.checkInTime).toLocaleString()}</span>
+                                  <span className="guest-card-datetime-label">Check-In</span>
+                                  <span className="guest-card-datetime-value">{new Date(guest.checkInTime).toLocaleString()}</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>Check-Out</span>
-                                  <span style={{ fontSize: '1.0rem', fontWeight: 700, color: guest.checkOutTime ? '#0f172a' : '#b45309' }}>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                  <span className="guest-card-datetime-label">Check-Out</span>
+                                  <span className="guest-card-datetime-value">{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
                                 </div>
                               </div>
                               <div className="guest-card-overview-grid" style={{ paddingTop: '5.2rem' }}>
@@ -2267,14 +2365,14 @@ export default function GuestCheckinManagement() {
                                 <p><strong>Rent</strong><span>₹{(guest.rentAmount || 0).toFixed(2)}</span></p>
                                 <p><strong>Deposit</strong><span>₹{(guest.depositAmount || 0).toFixed(2)}</span></p>
                                 <p><strong>Purpose</strong><span>{guest.purpose || 'N/A'}</span></p>
-                                <p style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                  <strong style={{ fontSize: '1.05rem' }}>Check-Out</strong>
-                                  <span style={{ fontSize: '1.1rem', fontWeight: 700, color: guest.checkOutTime ? '#0f172a' : '#b45309' }}>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                <p className="guest-card-checkout-row">
+                                  <strong>Check-Out</strong>
+                                  <span>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
                                 </p>
                                 {!isCheckedOut && (
                                   <p>
                                     <strong>Auto Rent</strong>
-                                    <span>₹{calculateRentForStay(guest.checkInTime, getSelectedCheckoutDate(guest), guest.rentAmount || 0).toFixed(2)} for {calculateStayDays(guest.checkInTime, getSelectedCheckoutDate(guest))} 24-hour period(s)</span>
+                                    <span>₹{calculateRentForDays(guest.rentAmount || 0, stayDays).toFixed(2)} through now ({stayDays} 24-hour period(s))</span>
                                   </p>
                                 )}
                               </div>
@@ -2293,7 +2391,8 @@ export default function GuestCheckinManagement() {
                       )}
                     </div>
                   )}
-                </div>
+                    </div>
+                  )}
                 </Fragment>
               );
             })}
