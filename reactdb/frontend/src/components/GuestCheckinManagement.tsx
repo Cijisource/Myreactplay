@@ -392,15 +392,49 @@ const guestCheckinFileSlots: Array<{ key: GuestCheckinFileField; label: string; 
   { key: 'photo10', label: 'Photo 10', type: 'photo' }
 ];
 
+const getGuestFileUploadTimestamp = (filePath: string | undefined): number | null => {
+  if (!filePath) return null;
+  const fileName = filePath.split(/[?#]/, 1)[0].split('/').pop() || '';
+  const timestamp = fileName.match(/-(\d{13})-\d+(?:\.[^.]+)?$/)?.[1];
+  return timestamp ? Number(timestamp) : null;
+};
+
+const formatGuestFileUploadTime = (timestamp: number): string =>
+  new Date(timestamp).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+
 function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: GuestFileUploadSectionProps) {
   const [selectedFiles, setSelectedFiles] = useState<Partial<Record<GuestCheckinFileField, File | null>>>({});
   const [camera, setCamera] = useState<GuestCheckinFileField | null>(null);
   const [selectedPreview, setSelectedPreview] = useState<string | null>(null);
 
-  const previewFiles = guestCheckinFileSlots.filter((slot) => {
+  const availablePreviewFiles = guestCheckinFileSlots.filter((slot) => {
     const previewValue = guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined;
     return Boolean(previewValue);
   });
+  const proofFiles = availablePreviewFiles.filter((slot) => slot.type === 'proof');
+  const proofFilesWithUploadTime = proofFiles
+    .map((slot, index) => ({
+      slot,
+      index,
+      timestamp: getGuestFileUploadTimestamp(
+        guest[`${slot.key}Url` as keyof GuestCheckIn] as string | undefined
+      )
+    }));
+  const previewFiles = [
+    ...proofFilesWithUploadTime.filter((file) => file.timestamp !== null)
+      .sort((left, right) => (left.timestamp ?? 0) - (right.timestamp ?? 0))
+      .map((file) => file.slot),
+    ...proofFilesWithUploadTime.filter((file) => file.timestamp === null)
+      .sort((left, right) => left.index - right.index)
+      .map((file) => file.slot),
+    ...availablePreviewFiles.filter((slot) => slot.type === 'photo')
+  ];
 
   const hasFiles = Object.values(selectedFiles).some(Boolean);
 
@@ -469,6 +503,8 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
           if (!previewUrl) return null;
           const resolvedPreviewUrl = getGuestCheckinFileUrl(previewUrl);
           const isProofSlot = slot.type === 'proof';
+          const uploadTimestamp = getGuestFileUploadTimestamp(previewUrl);
+          const uploadDate = uploadTimestamp !== null ? new Date(uploadTimestamp) : null;
           return (
             <button
               key={slot.key}
@@ -486,6 +522,19 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
                 onError={(e) => { (e.target as HTMLImageElement).src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="9" fill="#64748b" font-family="Arial">Image</text></svg>'); }}
               />
               <span className="guest-document-label">{slot.label}</span>
+              {uploadDate && Number.isFinite(uploadDate.getTime()) && (
+                <time
+                  className="guest-document-upload-time"
+                  dateTime={uploadDate.toISOString()}
+                  title={`Uploaded ${uploadDate.toLocaleString()}`}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M8 4.5V8l2.25 1.5" />
+                  </svg>
+                  {formatGuestFileUploadTime(uploadDate.getTime())}
+                </time>
+              )}
             </button>
           );
         })}
@@ -596,6 +645,7 @@ export default function GuestCheckinManagement() {
   } | null>(null);
   const [guestSearchLoading, setGuestSearchLoading] = useState(false);
   const [collapsedGuestIds, setCollapsedGuestIds] = useState<Record<number, boolean>>({});
+  const [checkedOutGroupCollapsed, setCheckedOutGroupCollapsed] = useState(true);
   const [guestCardTabs, setGuestCardTabs] = useState<Record<number, 'overview' | 'documents'>>({});
   const [phoneValidationTriggered, setPhoneValidationTriggered] = useState(false);
   const [stayMeterNow, setStayMeterNow] = useState(() => Date.now());
@@ -1285,42 +1335,45 @@ export default function GuestCheckinManagement() {
   };
 
   const calculateStayDays = (checkInTime: string, checkoutDate: string): number => {
-    const checkIn = new Date(checkInTime);
-    const checkout = new Date(buildCheckoutDateTimeIso(checkoutDate));
-    if (isNaN(checkIn.getTime()) || isNaN(checkout.getTime())) {
+    return calculateStayDaysUntil(
+      checkInTime,
+      new Date(buildCheckoutDateTimeIso(checkoutDate)).getTime()
+    );
+  };
+
+  const calculateStayDaysUntil = (checkInTime: string, endTime: number): number => {
+    const checkInTimestamp = new Date(checkInTime).getTime();
+    if (!Number.isFinite(checkInTimestamp) || !Number.isFinite(endTime) || endTime < checkInTimestamp) {
       return 0;
     }
 
-    const diffMs = checkout.getTime() - checkIn.getTime();
-    if (diffMs < 0) {
-      return 0;
-    }
-
-    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    return Math.ceil((endTime - checkInTimestamp) / (1000 * 60 * 60 * 24));
   };
 
   const getGuestStayDays = (guest: GuestCheckIn): number => {
-    const checkInTime = new Date(guest.checkInTime).getTime();
+    const checkInTimestamp = new Date(guest.checkInTime).getTime();
     const endTime = guest.checkOutTime ? new Date(guest.checkOutTime).getTime() : stayMeterNow;
-    if (!Number.isFinite(checkInTime) || !Number.isFinite(endTime) || endTime < checkInTime) {
+    if (!Number.isFinite(checkInTimestamp) || !Number.isFinite(endTime) || endTime < checkInTimestamp) {
       return 0;
     }
 
-    return Math.max(1, Math.ceil((endTime - checkInTime) / (1000 * 60 * 60 * 24)));
+    return Math.max(1, calculateStayDaysUntil(guest.checkInTime, endTime));
   };
 
-  const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
+  const calculateRentForDays = (baseDailyRent: number, stayDays: number): number => {
     if (!baseDailyRent || baseDailyRent < 0) {
       return 0;
     }
 
-    const stayDays = calculateStayDays(checkInTime, checkoutDate);
     if (stayDays <= 0) {
       return 0;
     }
 
-    const totalRent = baseDailyRent * stayDays;
-    return Math.round(totalRent * 100) / 100;
+    return Math.round(baseDailyRent * stayDays * 100) / 100;
+  };
+
+  const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
+    return calculateRentForDays(baseDailyRent, calculateStayDays(checkInTime, checkoutDate));
   };
 
   const buildCheckoutDateTimeIso = (checkoutDate: string): string => {
@@ -1712,19 +1765,26 @@ export default function GuestCheckinManagement() {
           </div>
         </div>
 
-        <button
-          className="btn btn-secondary"
-          onClick={() => {
-            if (viewMode === 'daily') {
-              fetchGuestCheckins(selectedStatus ? selectedStatus.id : null);
-              return;
-            }
-            fetchConsolidatedGuestCheckins(viewMode);
-          }}
-          disabled={!selectedDate || loading}
-        >
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="guest-checkin-refresh-control">
+          <button
+            className="btn btn-secondary guest-checkin-refresh-button"
+            onClick={() => {
+              if (viewMode === 'daily') {
+                fetchGuestCheckins(selectedStatus ? selectedStatus.id : null);
+                return;
+              }
+              fetchConsolidatedGuestCheckins(viewMode);
+            }}
+            disabled={!selectedDate || loading}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+          {loading && (
+            <span className="guest-checkin-refresh-progress" role="progressbar" aria-label="Refreshing guest check-ins">
+              <span />
+            </span>
+          )}
+        </div>
       </div>
 
       {(selectedStatus || viewMode !== 'daily') && (
@@ -2017,24 +2077,40 @@ export default function GuestCheckinManagement() {
           </div>
         ) : (
           <div className="items-grid guest-checkin-list-grid">
-            {[...activeGuestCheckins, ...checkedOutGuestCheckins].map((guest, index, groupedGuests) => {
+            {activeGuestCheckins.length > 0 && (
+              <h3 className="guest-checkin-group-heading active-guests-heading">
+                Active Guests ({activeGuestCheckins.length})
+              </h3>
+            )}
+            {[...activeGuestCheckins, ...checkedOutGuestCheckins].map((guest, index) => {
               const isCheckedOut = Boolean(guest.checkOutTime);
+              const isFirstCheckedOut = isCheckedOut && index === activeGuestCheckins.length;
               const isCollapsed = collapsedGuestIds[guest.id] ?? true;
-              const isFirstCheckedOut = isCheckedOut && !groupedGuests[index - 1]?.checkOutTime;
               const stayDays = getGuestStayDays(guest);
               return (
                 <Fragment key={guest.id}>
-                  {index === 0 && (
-                    <h3 className="guest-checkin-group-heading active-guests-heading">
-                      Active Guests ({activeGuestCheckins.length})
-                    </h3>
-                  )}
                   {isFirstCheckedOut && (
                     <h3 className="guest-checkin-group-heading checked-out-guests-heading">
-                      Checked-Out Guests ({checkedOutGuestCheckins.length})
+                      <button
+                        type="button"
+                        className="guest-checkin-group-toggle"
+                        aria-expanded={!checkedOutGroupCollapsed}
+                        onClick={() => setCheckedOutGroupCollapsed((collapsed) => !collapsed)}
+                      >
+                        <span>Checked-Out Guests ({checkedOutGuestCheckins.length})</span>
+                        <svg
+                          className={checkedOutGroupCollapsed ? '' : 'is-expanded'}
+                          viewBox="0 0 20 20"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <path d="m6.5 8 3.5 3.5L13.5 8" />
+                        </svg>
+                      </button>
                     </h3>
                   )}
-                <div className={`item-card guest-checkin-card${isCollapsed ? ' is-collapsed' : ''}${isCheckedOut ? ' checked-out' : ''}`}>
+                  {(!isCheckedOut || !checkedOutGroupCollapsed) && (
+                    <div className={`item-card guest-checkin-card${isCollapsed ? ' is-collapsed' : ''}${isCheckedOut ? ' checked-out' : ''}`}>
                   <div className="item-header">
                     <div className="guest-card-title-block">
                       <div className="guest-card-person">
@@ -2071,7 +2147,7 @@ export default function GuestCheckinManagement() {
                             )
                             : 'No room assigned'}
                         </span>
-                        <span className="guest-summary-checkin">
+                        <span className="guest-summary-checkin guest-summary-date">
                           <span aria-hidden="true">◷</span>
                           Check-in: {new Date(guest.checkInTime).toLocaleString()}
                         </span>
@@ -2275,12 +2351,12 @@ export default function GuestCheckinManagement() {
                                   <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0f172a' }}>{guest.visitingRoomNo || 'N/A'}</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>Check-In</span>
-                                  <span style={{ fontSize: '1.05rem', fontWeight: 700, color: '#0f172a' }}>{new Date(guest.checkInTime).toLocaleString()}</span>
+                                  <span className="guest-card-datetime-label">Check-In</span>
+                                  <span className="guest-card-datetime-value">{new Date(guest.checkInTime).toLocaleString()}</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>Check-Out</span>
-                                  <span style={{ fontSize: '1.0rem', fontWeight: 700, color: guest.checkOutTime ? '#0f172a' : '#b45309' }}>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                  <span className="guest-card-datetime-label">Check-Out</span>
+                                  <span className="guest-card-datetime-value">{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
                                 </div>
                               </div>
                               <div className="guest-card-overview-grid" style={{ paddingTop: '5.2rem' }}>
@@ -2289,14 +2365,14 @@ export default function GuestCheckinManagement() {
                                 <p><strong>Rent</strong><span>₹{(guest.rentAmount || 0).toFixed(2)}</span></p>
                                 <p><strong>Deposit</strong><span>₹{(guest.depositAmount || 0).toFixed(2)}</span></p>
                                 <p><strong>Purpose</strong><span>{guest.purpose || 'N/A'}</span></p>
-                                <p style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                  <strong style={{ fontSize: '1.05rem' }}>Check-Out</strong>
-                                  <span style={{ fontSize: '1.1rem', fontWeight: 700, color: guest.checkOutTime ? '#0f172a' : '#b45309' }}>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                <p className="guest-card-checkout-row">
+                                  <strong>Check-Out</strong>
+                                  <span>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
                                 </p>
                                 {!isCheckedOut && (
                                   <p>
                                     <strong>Auto Rent</strong>
-                                    <span>₹{calculateRentForStay(guest.checkInTime, getSelectedCheckoutDate(guest), guest.rentAmount || 0).toFixed(2)} for {calculateStayDays(guest.checkInTime, getSelectedCheckoutDate(guest))} 24-hour period(s)</span>
+                                    <span>₹{calculateRentForDays(guest.rentAmount || 0, stayDays).toFixed(2)} through now ({stayDays} 24-hour period(s))</span>
                                   </p>
                                 )}
                               </div>
@@ -2315,7 +2391,8 @@ export default function GuestCheckinManagement() {
                       )}
                     </div>
                   )}
-                </div>
+                    </div>
+                  )}
                 </Fragment>
               );
             })}
