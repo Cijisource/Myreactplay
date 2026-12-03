@@ -125,6 +125,7 @@ function Chat({ onClose }: { onClose: () => void }) {
   const recordingTimerRef = useRef<number | null>(null);
 
   const visibleMessages = searchResults ?? messages;
+  const chronologicalMessages = [...visibleMessages].reverse();
   const mediaKey = useMemo(
     () => visibleMessages.flatMap((message) => message.media.map((media) => media.id)).join(','),
     [visibleMessages]
@@ -231,7 +232,7 @@ function Chat({ onClose }: { onClose: () => void }) {
     if (searchResults !== null) {
       threadRef.current?.scrollTo({ top: 0 });
     } else if (shouldAutoScrollRef.current) {
-      threadRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: 'smooth' });
     }
   }, [messages, mediaUrls, searchResults]);
 
@@ -711,22 +712,38 @@ function Chat({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <div
-          className="chat-thread"
-          ref={threadRef}
+        <div className="chat-conversation">
+          <aside className="chat-conversation-list" aria-label="Chats">
+            <div className="chat-conversation-list-heading">
+              <span>Chats</span>
+              <button type="button" aria-label="Search chats" onClick={() => setSearchOpen(true)}>⌕</button>
+            </div>
+            <button className="chat-conversation-item is-active" type="button" aria-current="page">
+              <span className="chat-conversation-avatar" aria-hidden="true">G</span>
+              <span className="chat-conversation-details">
+                <strong>General</strong>
+                <small>Shared team conversation</small>
+              </span>
+            </button>
+          </aside>
+
+          <div
+            className="chat-thread"
+            ref={threadRef}
           aria-live="polite"
           onScroll={(event) => {
             const element = event.currentTarget;
-            shouldAutoScrollRef.current = element.scrollTop < 80;
-            if (element.scrollHeight - element.scrollTop - element.clientHeight < 80) {
+            shouldAutoScrollRef.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+            if (element.scrollTop < 80) {
               void loadOlderMessages();
             }
           }}
           onWheel={(event) => {
             const element = event.currentTarget;
             if (
-              event.deltaY > 0 &&
-              element.scrollHeight - element.scrollTop - element.clientHeight < 80
+              event.deltaY < 0 &&
+              element.scrollTop < 80
             ) {
               void loadOlderMessages();
             }
@@ -740,8 +757,8 @@ function Chat({ onClose }: { onClose: () => void }) {
             if (
               touchY !== undefined &&
               touchPositionRef.current !== null &&
-              touchY < touchPositionRef.current &&
-              element.scrollHeight - element.scrollTop - element.clientHeight < 80
+              touchY > touchPositionRef.current &&
+              element.scrollTop < 80
             ) {
               void loadOlderMessages();
             }
@@ -768,7 +785,7 @@ function Chat({ onClose }: { onClose: () => void }) {
               <p>Send a message or attach a file to get things started.</p>
             </div>
           )}
-          {visibleMessages.map((message) => {
+          {chronologicalMessages.map((message) => {
             const ownMessage = message.userId === user?.id;
             const senderName = ownMessage ? (user?.name || 'You') : message.username;
             return (
@@ -783,6 +800,9 @@ function Chat({ onClose }: { onClose: () => void }) {
                       {new Date(message.createdAt).toLocaleString()}
                     </time>
                   </div>
+                  {ownMessage && (
+                    <span className="chat-delivery-status" aria-label="Sent">✓✓</span>
+                  )}
                   {message.replyTo && (
                     <blockquote className="chat-reply-preview">
                       <strong>Reply to {message.replyTo.username}</strong>
@@ -879,6 +899,7 @@ function Chat({ onClose }: { onClose: () => void }) {
               </article>
             );
           })}
+          </div>
         </div>
 
       </div>
