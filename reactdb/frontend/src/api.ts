@@ -509,6 +509,8 @@ export const apiService = {
       (responseText) => JSON.parse(responseText),
       onProgress
     ),
+  toggleChatMessageReaction: (messageId: number, emoji: string) =>
+    api.post(`/chat/messages/${messageId}/reactions`, { emoji }),
   getChatMedia: (mediaId: number) => api.get(`/chat/media/${mediaId}`, { responseType: 'blob' }),
   
   // Authentication APIs

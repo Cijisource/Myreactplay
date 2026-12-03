@@ -17,6 +17,14 @@ type ChatMessage = {
   message: string | null;
   createdAt: string;
   media: ChatMedia[];
+  replyTo: { id: number; username: string; message: string | null } | null;
+  reactions: ChatReaction[];
+};
+
+type ChatReaction = {
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
 };
 
 type ChatMessagePage = {
@@ -33,6 +41,7 @@ type ChatSearchPagination = {
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const CHAT_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 
 const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => {
   const byId = new Map(current.map((message) => [message.id, message]));
@@ -44,6 +53,14 @@ const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => {
       existing.username === message.username &&
       existing.message === message.message &&
       existing.createdAt === message.createdAt &&
+      existing.replyTo?.id === message.replyTo?.id &&
+      existing.reactions.length === message.reactions.length &&
+      existing.reactions.every((reaction, index) => {
+        const incomingReaction = message.reactions[index];
+        return reaction.emoji === incomingReaction.emoji &&
+          reaction.count === incomingReaction.count &&
+          reaction.reactedByMe === incomingReaction.reactedByMe;
+      }) &&
       existing.media.length === message.media.length &&
       existing.media.every((media, index) => {
         const incomingMedia = message.media[index];
@@ -79,6 +96,8 @@ function Chat({ onClose }: { onClose: () => void }) {
   const [searchDescription, setSearchDescription] = useState('');
   const [searching, setSearching] = useState(false);
   const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [mediaUrls, setMediaUrls] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
@@ -421,6 +440,7 @@ function Chat({ onClose }: { onClose: () => void }) {
 
     const formData = new FormData();
     formData.append('message', text.trim());
+    if (replyTo) formData.append('replyToMessageId', String(replyTo.id));
     files.forEach((file) => formData.append('media', file));
 
     setSending(true);
@@ -430,6 +450,7 @@ function Chat({ onClose }: { onClose: () => void }) {
       const response = await apiService.sendChatMessage(formData, (progress) => setUploadProgress(progress));
       setMessages((currentMessages) => mergeMessages(currentMessages, [response.data.message]));
       setText('');
+      setReplyTo(null);
       setFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (sendError) {
@@ -437,6 +458,23 @@ function Chat({ onClose }: { onClose: () => void }) {
     } finally {
       setSending(false);
       setUploadProgress(null);
+    }
+  };
+
+  const toggleReaction = async (messageId: number, emoji: string) => {
+    try {
+      const response = await apiService.toggleChatMessageReaction(messageId, emoji);
+      const reactions: ChatReaction[] = response.data.reactions;
+      setMessages((currentMessages) => currentMessages.map((message) =>
+        message.id === messageId ? { ...message, reactions } : message
+      ));
+      setSearchResults((currentResults) => currentResults?.map((message) =>
+        message.id === messageId ? { ...message, reactions } : message
+      ) ?? null);
+      setReactionPickerMessageId(null);
+      setError(null);
+    } catch (reactionError) {
+      setError(reactionError instanceof Error ? reactionError.message : 'Unable to update message reaction.');
     }
   };
 
@@ -496,6 +534,15 @@ function Chat({ onClose }: { onClose: () => void }) {
         </div>
 
         <form className="chat-composer" onSubmit={sendMessage}>
+          {replyTo && (
+            <div className="chat-reply-composer">
+              <span>
+                Replying to <strong>{replyTo.username}</strong>
+                {replyTo.message ? `: ${replyTo.message}` : ' (attachment)'}
+              </span>
+              <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}>×</button>
+            </div>
+          )}
           {files.length > 0 && (
             <div className="chat-selected-files">
               {files.map((file, index) => (
@@ -736,6 +783,12 @@ function Chat({ onClose }: { onClose: () => void }) {
                       {new Date(message.createdAt).toLocaleString()}
                     </time>
                   </div>
+                  {message.replyTo && (
+                    <blockquote className="chat-reply-preview">
+                      <strong>Reply to {message.replyTo.username}</strong>
+                      <span>{message.replyTo.message || 'Attachment'}</span>
+                    </blockquote>
+                  )}
                   {message.message && <p className="chat-message-text">{message.message}</p>}
                   {message.media.length > 0 && (
                     <div className="chat-attachments">
@@ -773,6 +826,53 @@ function Chat({ onClose }: { onClose: () => void }) {
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                  <div className="chat-message-actions">
+                    <button
+                      type="button"
+                      className="chat-message-action"
+                      onClick={() => {
+                        setReplyTo(message);
+                        setReactionPickerMessageId(null);
+                      }}
+                    >
+                      Reply
+                    </button>
+                    {message.reactions.map((reaction) => (
+                      <button
+                        type="button"
+                        key={reaction.emoji}
+                        className={`chat-reaction ${reaction.reactedByMe ? 'is-selected' : ''}`}
+                        aria-label={`${reaction.emoji} reaction, ${reaction.count}; ${reaction.reactedByMe ? 'remove yours' : 'add yours'}`}
+                        aria-pressed={reaction.reactedByMe}
+                        onClick={() => void toggleReaction(message.id, reaction.emoji)}
+                      >
+                        <span>{reaction.emoji}</span> {reaction.count}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="chat-message-action chat-add-reaction"
+                      aria-label="Add emoji reaction"
+                      aria-expanded={reactionPickerMessageId === message.id}
+                      onClick={() => setReactionPickerMessageId((current) => current === message.id ? null : message.id)}
+                    >
+                      ☺
+                    </button>
+                  </div>
+                  {reactionPickerMessageId === message.id && (
+                    <div className="chat-reaction-picker" aria-label="Choose a reaction">
+                      {CHAT_REACTION_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`React with ${emoji}`}
+                          onClick={() => void toggleReaction(message.id, emoji)}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
