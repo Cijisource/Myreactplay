@@ -713,20 +713,6 @@ function Chat({ onClose }: { onClose: () => void }) {
         )}
 
         <div className="chat-conversation">
-          <aside className="chat-conversation-list" aria-label="Chats">
-            <div className="chat-conversation-list-heading">
-              <span>Chats</span>
-              <button type="button" aria-label="Search chats" onClick={() => setSearchOpen(true)}>⌕</button>
-            </div>
-            <button className="chat-conversation-item is-active" type="button" aria-current="page">
-              <span className="chat-conversation-avatar" aria-hidden="true">G</span>
-              <span className="chat-conversation-details">
-                <strong>General</strong>
-                <small>Shared team conversation</small>
-              </span>
-            </button>
-          </aside>
-
           <div
             className="chat-thread"
             ref={threadRef}

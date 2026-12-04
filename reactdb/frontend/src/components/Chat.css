@@ -1111,94 +1111,6 @@
   min-height: 0;
 }
 
-.chat-conversation-list {
-  width: 238px;
-  flex: 0 0 238px;
-  border-right: 1px solid #dfe4e8;
-  background: #fff;
-}
-
-.chat-conversation-list-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 58px;
-  padding: 0 14px 0 18px;
-  border-bottom: 1px solid #eef1f3;
-  color: #202c33;
-  font-size: 1.08rem;
-  font-weight: 700;
-}
-
-.chat-conversation-list-heading button {
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #54656f;
-  font-size: 1.15rem;
-  cursor: pointer;
-}
-
-.chat-conversation-list-heading button:hover {
-  background: #f0f2f5;
-}
-
-.chat-conversation-item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 11px;
-  min-height: 72px;
-  border: 0;
-  border-bottom: 1px solid #eef1f3;
-  padding: 10px 14px;
-  background: #fff;
-  text-align: left;
-  cursor: default;
-}
-
-.chat-conversation-item.is-active {
-  background: #f0f2f5;
-}
-
-.chat-conversation-avatar {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  place-items: center;
-  border-radius: 50%;
-  background: #dfe5e7;
-  color: #60727a;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.chat-conversation-details {
-  min-width: 0;
-}
-
-.chat-conversation-details strong,
-.chat-conversation-details small {
-  display: block;
-}
-
-.chat-conversation-details strong {
-  color: #202c33;
-  font-size: 0.92rem;
-}
-
-.chat-conversation-details small {
-  margin-top: 4px;
-  overflow: hidden;
-  color: #667781;
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .chat-thread {
   background:
     radial-gradient(circle at 20% 30%, rgba(17, 119, 106, 0.035) 0 1px, transparent 1px),
@@ -1239,7 +1151,18 @@
 }
 
 .chat-message-meta {
-  display: none;
+  display: flex;
+  gap: 7px;
+  margin-bottom: 3px;
+}
+
+.chat-message-meta strong {
+  color: #008f76;
+  font-size: 0.78rem;
+}
+
+.chat-message-meta time {
+  font-size: 0.66rem;
 }
 
 .chat-message-text {
@@ -1449,10 +1372,6 @@
   .chat-thread {
     gap: 14px;
     padding: 16px 12px;
-  }
-
-  .chat-conversation-list {
-    display: none;
   }
 
   .chat-thread {

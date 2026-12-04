@@ -953,6 +953,74 @@
   }
 }
 
+.occupancy-room-item {
+  position: relative;
+  justify-self: center;
+  width: 78px;
+  height: 78px;
+}
+
+.vacant-room-add-tenant {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  z-index: 3;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #0f766e;
+  color: #fff;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.vacant-room-add-tenant svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.vacant-room-add-tenant:hover {
+  transform: translateY(-2px);
+  background: #0b625c;
+  box-shadow: 0 5px 12px rgba(15, 23, 42, 0.24);
+}
+
+.vacant-room-add-tenant:focus-visible {
+  outline: 3px solid rgba(15, 118, 110, 0.35);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .occupancy-room-item {
+    width: 70px;
+    height: 70px;
+  }
+}
+
+@media (max-width: 480px) {
+  .occupancy-room-item {
+    width: 66px;
+    height: 66px;
+  }
+
+  .vacant-room-add-tenant {
+    right: -2px;
+    bottom: -2px;
+    width: 28px;
+    height: 28px;
+  }
+}
+
 /* Collapsible Sections */
 .section-header {
   display: flex;
