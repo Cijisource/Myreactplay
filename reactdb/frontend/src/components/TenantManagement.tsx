@@ -71,14 +71,26 @@ interface TenantSearchRequest {
   requestId: number;
 }
 
+interface TenantCreateRequest {
+  roomId: number;
+  requestId: number;
+}
+
 interface TenantManagementProps {
   tenantSelectionRequest?: TenantSelectionRequest | null;
   tenantSearchRequest?: TenantSearchRequest | null;
+  tenantCreateRequest?: TenantCreateRequest | null;
+  onTenantCreateRequestHandled?: (requestId: number) => void;
 }
 
 type TenantManagementTab = 'tenants' | 'occupancy-history';
 
-export default function TenantManagement({ tenantSelectionRequest = null, tenantSearchRequest = null }: TenantManagementProps) {
+export default function TenantManagement({
+  tenantSelectionRequest = null,
+  tenantSearchRequest = null,
+  tenantCreateRequest = null,
+  onTenantCreateRequestHandled
+}: TenantManagementProps) {
   const { hasAnyRole } = useAuth();
   const [activeTab, setActiveTab] = useState<TenantManagementTab>('tenants');
   const [filteredTenants, setFilteredTenants] = useState<TenantWithOccupancy[]>([]);
@@ -90,6 +102,8 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
   const [occupancyFilter, setOccupancyFilter] = useState<'all' | 'occupied' | 'vacant'>('all');
   const [showForm, setShowForm] = useState(false);
   const [editingTenant, setEditingTenant] = useState<TenantWithOccupancy | null>(null);
+  const [newTenantRoomId, setNewTenantRoomId] = useState<number | null>(null);
+  const addFormRef = useRef<HTMLDivElement>(null);
   const editFormRef = useRef<HTMLDivElement>(null);
   const checkoutFormRef = useRef<HTMLDivElement>(null);
   const checkInFormRef = useRef<HTMLDivElement>(null);
@@ -108,6 +122,7 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
   const [allUniqueTenants, setAllUniqueTenants] = useState<TenantWithOccupancy[]>([]); // Store all tenants
   const [lastHandledSelectionRequestId, setLastHandledSelectionRequestId] = useState<number | null>(null);
   const [lastHandledSearchRequestId, setLastHandledSearchRequestId] = useState<number | null>(null);
+  const [lastHandledCreateRequestId, setLastHandledCreateRequestId] = useState<number | null>(null);
 
   // Scroll to edit form when editing is triggered
   useEffect(() => {
@@ -117,6 +132,15 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
       }, 0);
     }
   }, [showForm, editingTenant]);
+
+  useEffect(() => {
+    if (showForm && !editingTenant && newTenantRoomId !== null) {
+      const timeoutId = window.setTimeout(() => {
+        addFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }
+  }, [showForm, editingTenant, newTenantRoomId]);
 
   // Scroll to checkout form when checkout is triggered
   useEffect(() => {
@@ -342,11 +366,13 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
 
   const handleAddTenant = () => {
     setEditingTenant(null);
+    setNewTenantRoomId(null);
     setShowForm(true);
   };
 
   const handleEditTenant = (tenant: TenantWithOccupancy) => {
     console.log('Editing tenant:', tenant);
+    setNewTenantRoomId(null);
     setEditingTenant(tenant);
     setShowForm(true);
   };
@@ -368,6 +394,7 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
   const handleFormClose = () => {
     setShowForm(false);
     setEditingTenant(null);
+    setNewTenantRoomId(null);
   };
 
   const handleFormSubmit = async (
@@ -464,6 +491,19 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
       setFullscreenProofIndex(null);
     }
   };
+
+  useEffect(() => {
+    if (!tenantCreateRequest?.requestId || lastHandledCreateRequestId === tenantCreateRequest.requestId) {
+      return;
+    }
+
+    setActiveTab('tenants');
+    setEditingTenant(null);
+    setNewTenantRoomId(tenantCreateRequest.roomId);
+    setShowForm(true);
+    setLastHandledCreateRequestId(tenantCreateRequest.requestId);
+    onTenantCreateRequestHandled?.(tenantCreateRequest.requestId);
+  }, [tenantCreateRequest, lastHandledCreateRequestId, onTenantCreateRequestHandled]);
 
   useEffect(() => {
     if (!tenantSelectionRequest?.tenantId || !tenantSelectionRequest.requestId) {
@@ -680,13 +720,14 @@ export default function TenantManagement({ tenantSelectionRequest = null, tenant
 
       {/* Add Tenant Form Card */}
       {showForm && !editingTenant && (
-        <div className="tenant-form-card">
+        <div className="tenant-form-card" ref={addFormRef}>
           <h3>Add New Tenant</h3>
           <TenantForm
             tenant={null}
             onSubmit={handleFormSubmit}
             onCancel={handleFormClose}
             cardMode={true}
+            initialRoomId={newTenantRoomId}
           />
         </div>
       )}

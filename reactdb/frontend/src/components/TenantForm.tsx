@@ -10,6 +10,7 @@ interface TenantFormProps {
   onSubmit: (data: Omit<TenantWithOccupancy, 'id'>) => Promise<void>;
   onCancel: () => void;
   cardMode?: boolean;
+  initialRoomId?: number | null;
 }
 
 interface FilePreview {
@@ -149,7 +150,13 @@ const extractAadhaarDetails = (text: string): AadhaarDetails => {
   return { name, address, city };
 };
 
-export default function TenantForm({ tenant, onSubmit, onCancel, cardMode = false }: TenantFormProps) {
+export default function TenantForm({
+  tenant,
+  onSubmit,
+  onCancel,
+  cardMode = false,
+  initialRoomId = null
+}: TenantFormProps) {
   const getDefaultCheckoutDate = (baseDate?: string): string => {
     const date = baseDate ? new Date(baseDate) : new Date();
     date.setMonth(date.getMonth() + 3);
@@ -166,7 +173,7 @@ export default function TenantForm({ tenant, onSubmit, onCancel, cardMode = fals
     phone: tenant?.phone || '',
     address: tenant?.address || '',
     city: tenant?.city || '',
-    roomId: '',
+    roomId: initialRoomId ? String(initialRoomId) : '',
     roomIds: tenantRoomIds,
     roomRent: '',
     advanceAmount: '',
@@ -258,7 +265,9 @@ export default function TenantForm({ tenant, onSubmit, onCancel, cardMode = fals
       phone: tenant?.phone || '',
       address: tenant?.address || '',
       city: tenant?.city || '',
-      roomId: tenant?.roomId ? String(tenant.roomId) : '',
+      roomId: !tenant?.id && initialRoomId
+        ? String(initialRoomId)
+        : tenant?.roomId ? String(tenant.roomId) : '',
       roomIds: tenantRoomIds,
       roomRent: tenant?.rentFixed ? String(tenant.rentFixed) : '',
       advanceAmount: tenant?.depositReceived ? String(tenant.depositReceived) : '',
@@ -279,7 +288,7 @@ export default function TenantForm({ tenant, onSubmit, onCancel, cardMode = fals
     setPhoneExists(false);
     setIsCheckingPhone(false);
     setExistingTenantName(null);
-  }, [tenant?.id]); // Only reset when tenant ID changes
+  }, [tenant?.id, initialRoomId]); // Reset when the tenant or requested room changes
 
   // Fetch vacant rooms on component mount
   useEffect(() => {
@@ -330,6 +339,23 @@ export default function TenantForm({ tenant, onSubmit, onCancel, cardMode = fals
     // console.log('[TenantForm] Checking if should fetch vacant rooms. tenant?.id:', tenant?.id);
     fetchVacantRooms();
   }, [tenant?.id]);
+
+  useEffect(() => {
+    if (!initialRoomId || tenant?.id || isLoadingRooms) return;
+
+    const selectedRoom = vacantRooms.find((room) => room.id === initialRoomId);
+    if (!selectedRoom) return;
+
+    const today = new Date().toISOString().split('T')[0];
+    setFormData((previous) => previous.roomId === String(initialRoomId)
+      ? {
+          ...previous,
+          roomRent: String(selectedRoom.rent || 0),
+          checkInDate: previous.checkInDate || today
+        }
+      : previous
+    );
+  }, [initialRoomId, tenant?.id, vacantRooms, isLoadingRooms]);
 
   // Cleanup phone check timeout on unmount
   useEffect(() => {

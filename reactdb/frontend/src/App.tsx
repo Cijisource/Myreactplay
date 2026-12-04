@@ -74,7 +74,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Overview',
     items: [
       { page: 'home', label: 'Home', roles: SCREEN_ROLES.home },
-      { page: 'chat', label: 'Chat', roles: SCREEN_ROLES.chat },
       { page: 'occupancy', label: 'Room Vacancy Status', roles: SCREEN_ROLES.occupancy },
       { page: 'daily-status', label: 'Daily Status', roles: SCREEN_ROLES['daily-status'] },
       { page: 'cleaning-status', label: 'Cleaning Status', roles: SCREEN_ROLES['cleaning-status'] },
@@ -134,11 +133,18 @@ type TenantSearchRequest = {
   requestId: number;
 };
 
+type TenantCreateRequest = {
+  roomId: number;
+  requestId: number;
+};
+
 function AppContent() {
   const [currentPage, setCurrentPage] = useState<Page>('home');
   const currentPageRef = useRef<Page>('home');
   const previousPageRef = useRef<Page>('home');
   const [tenantSearchRequest, setTenantSearchRequest] = useState<TenantSearchRequest | null>(null);
+  const [tenantCreateRequest, setTenantCreateRequest] = useState<TenantCreateRequest | null>(null);
+  const tenantCreateRequestIdRef = useRef(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(() => getGroupKeyForPage('home'));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -157,6 +163,19 @@ function AppContent() {
     }
     currentPageRef.current = page;
     setCurrentPage(page);
+  };
+
+  const openTenantFormForRoom = (roomId: number) => {
+    tenantCreateRequestIdRef.current += 1;
+    setTenantCreateRequest({
+      roomId,
+      requestId: tenantCreateRequestIdRef.current
+    });
+    navigateToPage('tenants');
+    setActiveGroupKey(getGroupKeyForPage('tenants'));
+    setMobileMenuOpen(false);
+    setUserMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -411,7 +430,15 @@ function AppContent() {
     if (currentPage === 'tenants') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.tenants}>
-          <TenantManagement tenantSearchRequest={tenantSearchRequest} />
+          <TenantManagement
+            tenantSearchRequest={tenantSearchRequest}
+            tenantCreateRequest={tenantCreateRequest}
+            onTenantCreateRequestHandled={(requestId) => {
+              setTenantCreateRequest((currentRequest) =>
+                currentRequest?.requestId === requestId ? null : currentRequest
+              );
+            }}
+          />
         </ProtectedRoute>
       );
     }
@@ -419,7 +446,7 @@ function AppContent() {
     if (currentPage === 'occupancy') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.occupancy}>
-          <RoomOccupancy />
+          <RoomOccupancy onAddTenantForRoom={openTenantFormForRoom} />
         </ProtectedRoute>
       );
     }

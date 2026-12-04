@@ -57,6 +57,7 @@ interface RevenuePieSlice {
 interface RoomOccupancyProps {
   mode?: 'occupancy' | 'analysis';
   hideHeaderAndTabs?: boolean;
+  onAddTenantForRoom?: (roomId: number) => void;
 }
 
 const REVENUE_PIE_COLORS = [
@@ -121,10 +122,15 @@ const getEffectiveDaysInYear = (
   ).reduce((sum, days) => sum + days, 0);
 };
 
-export default function RoomOccupancy({ mode = 'occupancy', hideHeaderAndTabs = false }: RoomOccupancyProps): JSX.Element {
+export default function RoomOccupancy({
+  mode = 'occupancy',
+  hideHeaderAndTabs = false,
+  onAddTenantForRoom
+}: RoomOccupancyProps): JSX.Element {
   const { hasAnyRole } = useAuth();
   const canAccessOccupancy = hasAnyRole(['admin', 'manager', 'property_manager', 'utilities_manager']);
   const canAccessAnalysis = hasAnyRole(['admin', 'property_manager']);
+  const canCreateTenants = hasAnyRole(['admin', 'manager', 'property_manager', 'accountant']);
   const [activeTab, setActiveTab] = useState<'occupancy' | 'analysis'>(mode === 'analysis' ? 'analysis' : 'occupancy');
   const isAnalysisMode = activeTab === 'analysis';
 
@@ -1048,21 +1054,38 @@ export default function RoomOccupancy({ mode = 'occupancy', hideHeaderAndTabs = 
             {sortedFilteredRooms.length > 0 ? (
               sortedFilteredRooms.map((room) => (
                 <Fragment key={room.roomId}>
-                <div
-                  className={`occupancy-room-card ${room.isOccupied ? 'occupied' : 'vacant'} ${expandedRooms.has(room.roomId) ? 'expanded' : ''}`}
-                  onClick={(event) => handleRoomCardClick(event, room.roomId)}
-                  onKeyDown={(event) => handleRoomCardKeyDown(event, room.roomId)}
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={expandedRooms.has(room.roomId)}
-                  aria-label={`Room ${room.roomNumber}, ${room.isOccupied ? 'occupied' : 'vacant'}. Click for details.`}
-                >
-                  <div className="occupancy-room-circle">
-                    <span className="room-status-dot" aria-hidden="true" />
-                    <span className="room-number-only">{room.roomNumber}</span>
-                    <span className="room-status-label">{room.isOccupied ? 'Occupied' : 'Vacant'}</span>
+                  <div className="occupancy-room-item">
+                    <div
+                      className={`occupancy-room-card ${room.isOccupied ? 'occupied' : 'vacant'} ${expandedRooms.has(room.roomId) ? 'expanded' : ''}`}
+                      onClick={(event) => handleRoomCardClick(event, room.roomId)}
+                      onKeyDown={(event) => handleRoomCardKeyDown(event, room.roomId)}
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={expandedRooms.has(room.roomId)}
+                      aria-label={`Room ${room.roomNumber}, ${room.isOccupied ? 'occupied' : 'vacant'}. Click for details.`}
+                    >
+                      <div className="occupancy-room-circle">
+                        <span className="room-status-dot" aria-hidden="true" />
+                        <span className="room-number-only">{room.roomNumber}</span>
+                        <span className="room-status-label">{room.isOccupied ? 'Occupied' : 'Vacant'}</span>
+                      </div>
+                    </div>
+                    {!room.isOccupied && canCreateTenants && onAddTenantForRoom && (
+                      <button
+                        type="button"
+                        className="vacant-room-add-tenant"
+                        aria-label={`Add tenant to room ${room.roomNumber}`}
+                        title={`Add tenant to room ${room.roomNumber}`}
+                        onClick={() => onAddTenantForRoom(room.roomId)}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M15 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 3 18.5V20" />
+                          <circle cx="9" cy="7" r="4" />
+                          <path d="M19 8v6m-3-3h6" />
+                        </svg>
+                      </button>
+                    )}
                   </div>
-                </div>
 
                   {expandedRooms.has(room.roomId) && (
                   <div className="room-grid-popup-item">
