@@ -707,6 +707,8 @@ export const apiService = {
   deleteDailyStatus: (statusId: number) => api.delete(`/daily-status/${statusId}`),
   getGuestCheckinHistory: () => api.get('/guest-checkins/history'),
   searchGuestCheckins: (query: string) => api.get('/guest-checkins/search', { params: { query } }),
+  getConsolidatedGuestCheckins: (startDate: string, endDate: string, offset: number, pageSize: number) =>
+    api.get('/guest-checkins/consolidated', { params: { startDate, endDate, offset, pageSize } }),
   getDailyGuestCheckins: (statusId: number) => api.get(`/daily-status/${statusId}/guest-checkins`),
   createDailyGuestCheckin: (statusId: number, data: {
     guestName: string;

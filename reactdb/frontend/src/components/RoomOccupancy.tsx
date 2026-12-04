@@ -11,6 +11,7 @@ interface OccupancyData {
   roomRent: number;
   beds: number;
   isOccupied: boolean;
+  hasTemporaryGuest?: boolean;
   tenantName?: string;
   tenantPhone?: string;
   checkInDate?: string;
@@ -1062,10 +1063,20 @@ export default function RoomOccupancy({
                       role="button"
                       tabIndex={0}
                       aria-expanded={expandedRooms.has(room.roomId)}
-                      aria-label={`Room ${room.roomNumber}, ${room.isOccupied ? 'occupied' : 'vacant'}. Click for details.`}
+                      aria-label={`Room ${room.roomNumber}, ${room.isOccupied ? 'occupied' : 'vacant'}${room.hasTemporaryGuest ? ', temporary guest checked in' : ''}. Click for details.`}
                     >
                       <div className="occupancy-room-circle">
                         <span className="room-status-dot" aria-hidden="true" />
+                        {room.hasTemporaryGuest && (
+                          <span className="temporary-guest-indicator" title="Temporary guest checked in" aria-label="Temporary guest checked in">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <circle cx="10" cy="7" r="3.5" />
+                              <path d="M3.5 19v-1a6.5 6.5 0 0 1 13 0v1" />
+                              <circle cx="18" cy="17" r="4" />
+                              <path d="M18 15v2l1.3.8" />
+                            </svg>
+                          </span>
+                        )}
                         <span className="room-number-only">{room.roomNumber}</span>
                         <span className="room-status-label">{room.isOccupied ? 'Occupied' : 'Vacant'}</span>
                       </div>
@@ -1103,6 +1114,17 @@ export default function RoomOccupancy({
                         <span className={`popup-room-state ${room.isOccupied ? 'occupied' : 'vacant'}`}>
                           {room.isOccupied ? 'Occupied' : 'Vacant'}
                         </span>
+                        {room.hasTemporaryGuest && (
+                          <span className="popup-temporary-guest">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <circle cx="10" cy="7" r="3.5" />
+                              <path d="M3.5 19v-1a6.5 6.5 0 0 1 13 0v1" />
+                              <circle cx="18" cy="17" r="4" />
+                              <path d="M18 15v2l1.3.8" />
+                            </svg>
+                            Temporary guest checked in
+                          </span>
+                        )}
                         {!room.isOccupied && (
                           <span className="popup-vacancy-aging">Vacancy: {calculateVacancyAging(room.lastCheckOutDate)}</span>
                         )}

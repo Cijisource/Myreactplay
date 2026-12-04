@@ -383,6 +383,31 @@
   border: 2px solid #ffffff;
 }
 
+.temporary-guest-indicator {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  display: flex;
+  width: 21px;
+  height: 21px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.temporary-guest-indicator svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
 .occupancy-room-card.occupied .room-status-dot {
   background: #16a34a;
 }
@@ -485,6 +510,26 @@
   font-weight: 800;
   letter-spacing: 0.2px;
   text-transform: uppercase;
+}
+
+.popup-room-meta .popup-temporary-guest {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #1d4ed8;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  font-weight: 700;
+}
+
+.popup-temporary-guest svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 
 .popup-vacancy-aging {

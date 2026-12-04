@@ -4002,6 +4002,14 @@
   gap: 1rem;
 }
 
+.guest-checkin-load-more {
+  grid-column: 1 / -1;
+  padding: 0.75rem;
+  color: #64748b;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 .guest-checkin-group-heading {
   grid-column: 1 / -1;
   margin: 0.35rem 0 -0.35rem;

@@ -171,6 +171,14 @@ interface GuestCheckIn {
   photo10Url?: string;
 }
 
+interface GuestCheckinSummary {
+  totalGuests: number;
+  activeGuests: number;
+  checkedOutGuests: number;
+  totalRent: number;
+  totalDeposit: number;
+}
+
 interface GuestHistoryEntry {
   id: number;
   guestName: string;
@@ -324,6 +332,7 @@ const guestCheckinStatusesCacheKey = 'guest-checkin-management:statuses';
 const guestCheckinRoomsCacheKey = 'guest-checkin-management:rooms';
 const guestCheckinHistoryCacheKey = 'guest-checkin-management:history';
 const guestCheckinEntriesCachePrefix = 'guest-checkin-management:entries';
+const GUEST_CHECKIN_PAGE_SIZE = 5;
 
 const mergeGuestHistory = (
   ...entries: Array<GuestHistoryEntry[]>
@@ -619,18 +628,32 @@ export default function GuestCheckinManagement() {
     return getDateInputValue(date);
   };
 
-  const initialDate = getFirstDayOfMonthForDate(new Date());
+  const initialDate = `${new Date().getFullYear()}-01-01`;
   const [statuses, setStatuses] = useState<DailyStatus[]>(() => readGuestCheckinCache<DailyStatus[]>(guestCheckinStatusesCacheKey) || []);
   const [rooms, setRooms] = useState<Room[]>(() => readGuestCheckinCache<Room[]>(guestCheckinRoomsCacheKey) || []);
   const [selectedDate, setSelectedDate] = useState<string>(initialDate);
-  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('yearly');
   const [showAddGuestForm, setShowAddGuestForm] = useState(false);
   const [guestCheckins, setGuestCheckins] = useState<GuestCheckIn[]>(() =>
-    readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate)) || []
+    readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('yearly', initialDate)) || []
   );
+  const [guestCheckinSummary, setGuestCheckinSummary] = useState<GuestCheckinSummary>({
+    totalGuests: 0,
+    activeGuests: 0,
+    checkedOutGuests: 0,
+    totalRent: 0,
+    totalDeposit: 0
+  });
+  const [hasMoreGuestCheckins, setHasMoreGuestCheckins] = useState(false);
+  const [nextGuestCheckinOffset, setNextGuestCheckinOffset] = useState(0);
+  const [loadingMoreGuestCheckins, setLoadingMoreGuestCheckins] = useState(false);
+  const [visibleGuestCount, setVisibleGuestCount] = useState(GUEST_CHECKIN_PAGE_SIZE);
+  const loadMoreGuestsRef = useRef<HTMLDivElement>(null);
+  const consolidatedRequestIdRef = useRef(0);
+  const loadingMoreGuestCheckinsRef = useRef(false);
   const [previousGuestHistory, setPreviousGuestHistory] = useState<GuestHistoryEntry[]>(() =>
     readGuestCheckinCache<GuestHistoryEntry[]>(guestCheckinHistoryCacheKey)
-      || readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('monthly', initialDate))
+      || readGuestCheckinCache<GuestCheckIn[]>(getGuestCheckinCacheKey('yearly', initialDate))
       || []
   );
   const [loading, setLoading] = useState(false);
@@ -798,15 +821,20 @@ export default function GuestCheckinManagement() {
     if (!selectedDate) return null;
     return statuses.find(s => parseDateOnly(s.date).getTime() === parseDateOnly(selectedDate).getTime()) || null;
   }, [selectedDate, statuses]);
+  const selectedStatusId = viewMode === 'daily' ? selectedStatus?.id ?? null : null;
 
   const consolidatedStats = useMemo(() => {
+    if (viewMode !== 'daily') {
+      return guestCheckinSummary;
+    }
+
     const totalGuests = guestCheckins.length;
     const checkedOutGuests = guestCheckins.filter(g => Boolean(g.checkOutTime)).length;
     const activeGuests = totalGuests - checkedOutGuests;
     const totalRent = guestCheckins.reduce((sum, g) => sum + (g.rentAmount || 0), 0);
     const totalDeposit = guestCheckins.reduce((sum, g) => sum + (g.depositAmount || 0), 0);
     return { totalGuests, checkedOutGuests, activeGuests, totalRent, totalDeposit };
-  }, [guestCheckins]);
+  }, [guestCheckinSummary, guestCheckins, viewMode]);
 
   const guestHistorySource = useMemo(() => {
     return mergeGuestHistory(previousGuestHistory, guestCheckins);
@@ -938,15 +966,35 @@ export default function GuestCheckinManagement() {
       : [];
   }, [guestCheckins, guestSearchResults, phoneFilter]);
 
-  const activeGuestCheckins = useMemo(
-    () => filteredGuestCheckins.filter((guest) => !guest.checkOutTime),
+  const orderedGuestCheckins = useMemo(
+    () => [...filteredGuestCheckins].sort(
+      (left, right) =>
+        new Date(right.checkInTime).getTime() - new Date(left.checkInTime).getTime()
+        || right.id - left.id
+    ),
     [filteredGuestCheckins]
   );
 
-  const checkedOutGuestCheckins = useMemo(
-    () => filteredGuestCheckins.filter((guest) => Boolean(guest.checkOutTime)),
-    [filteredGuestCheckins]
+  const activeGuestCheckins = useMemo(
+    () => orderedGuestCheckins.filter((guest) => !guest.checkOutTime),
+    [orderedGuestCheckins]
   );
+
+  const checkedOutGuestCheckins = useMemo(
+    () => orderedGuestCheckins.filter((guest) => Boolean(guest.checkOutTime)),
+    [orderedGuestCheckins]
+  );
+
+  const visibleGuestCheckins = useMemo(
+    () => orderedGuestCheckins.slice(0, visibleGuestCount),
+    [orderedGuestCheckins, visibleGuestCount]
+  );
+  const visibleActiveGuestCheckins = visibleGuestCheckins.filter((guest) => !guest.checkOutTime);
+  const visibleCheckedOutGuestCheckins = visibleGuestCheckins.filter((guest) => Boolean(guest.checkOutTime));
+
+  useEffect(() => {
+    setVisibleGuestCount(GUEST_CHECKIN_PAGE_SIZE);
+  }, [viewMode, selectedDate, phoneFilter]);
 
   const fetchStatuses = async () => {
     try {
@@ -976,32 +1024,63 @@ export default function GuestCheckinManagement() {
   };
 
   const fetchGuestCheckins = async (statusId: number | null) => {
+    const requestId = ++consolidatedRequestIdRef.current;
+    loadingMoreGuestCheckinsRef.current = false;
+    setLoadingMoreGuestCheckins(false);
+    setHasMoreGuestCheckins(false);
     if (!statusId) {
       setGuestCheckins([]);
+      setGuestCheckinSummary({ totalGuests: 0, activeGuests: 0, checkedOutGuests: 0, totalRent: 0, totalDeposit: 0 });
+      setHasMoreGuestCheckins(false);
+      setNextGuestCheckinOffset(0);
+      setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
+      setHasMoreGuestCheckins(false);
+      setNextGuestCheckinOffset(0);
       setError(null);
       const response = await apiService.getDailyGuestCheckins(statusId);
+      if (requestId !== consolidatedRequestIdRef.current) {
+        return;
+      }
       const rows = Array.isArray(response.data) ? response.data : [];
       setGuestCheckins(rows);
+      setVisibleGuestCount(GUEST_CHECKIN_PAGE_SIZE);
       writeGuestCheckinCache(getGuestCheckinCacheKey('daily', selectedDate), rows);
 
       setPreviousGuestHistory((previous) => {
         return mergeGuestHistory(previous, rows);
       });
     } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load guest check-ins'));
+      if (requestId === consolidatedRequestIdRef.current) {
+        setError(getErrorMessage(err, 'Failed to load guest check-ins'));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === consolidatedRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
-  const fetchConsolidatedGuestCheckins = async (mode: 'weekly' | 'monthly' | 'yearly') => {
+  const fetchConsolidatedGuestCheckins = async (mode: 'weekly' | 'monthly' | 'yearly', offset = 0) => {
+    if (offset > 0 && loadingMoreGuestCheckinsRef.current) {
+      return;
+    }
+
+    const requestId = offset === 0
+      ? ++consolidatedRequestIdRef.current
+      : consolidatedRequestIdRef.current;
     if (!selectedDate) {
       setGuestCheckins([]);
+      setGuestCheckinSummary({ totalGuests: 0, activeGuests: 0, checkedOutGuests: 0, totalRent: 0, totalDeposit: 0 });
+      setHasMoreGuestCheckins(false);
+      setNextGuestCheckinOffset(0);
+      loadingMoreGuestCheckinsRef.current = false;
+      setLoading(false);
+      setLoadingMoreGuestCheckins(false);
       return;
     }
 
@@ -1021,35 +1100,129 @@ export default function GuestCheckinManagement() {
       end = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0, 23, 59, 59, 999);
     }
 
-    const targetStatuses = statuses.filter(s => {
-      const d = parseDateOnly(s.date);
-      return d >= start && d <= end;
-    });
-
     try {
-      setLoading(true);
+      if (offset === 0) {
+        setLoading(true);
+        loadingMoreGuestCheckinsRef.current = false;
+        setLoadingMoreGuestCheckins(false);
+        setGuestCheckinSummary({ totalGuests: 0, activeGuests: 0, checkedOutGuests: 0, totalRent: 0, totalDeposit: 0 });
+        setHasMoreGuestCheckins(false);
+        setNextGuestCheckinOffset(0);
+        setVisibleGuestCount(GUEST_CHECKIN_PAGE_SIZE);
+      } else {
+        loadingMoreGuestCheckinsRef.current = true;
+        setLoadingMoreGuestCheckins(true);
+      }
       setError(null);
 
-      const responses = await Promise.all(
-        targetStatuses.map(async (s) => {
-          const response = await apiService.getDailyGuestCheckins(s.id);
-          const rows: GuestCheckIn[] = Array.isArray(response.data) ? response.data : [];
-          return rows.map(row => ({ ...row, statusDate: s.date }));
-        })
+      const response = await apiService.getConsolidatedGuestCheckins(
+        getDateInputValue(start),
+        getDateInputValue(end),
+        offset,
+        GUEST_CHECKIN_PAGE_SIZE
       );
-
-      const merged = responses.flat().sort(
-        (a, b) => new Date(b.checkInTime).getTime() - new Date(a.checkInTime).getTime()
-      );
+      if (requestId !== consolidatedRequestIdRef.current) {
+        return;
+      }
+      const rows: GuestCheckIn[] = Array.isArray(response.data.entries) ? response.data.entries : [];
+      const summaryData = response.data.summary || {};
+      const summary: GuestCheckinSummary = {
+        totalGuests: Number(summaryData.totalGuests) || 0,
+        activeGuests: Number(summaryData.activeGuests) || 0,
+        checkedOutGuests: Number(summaryData.checkedOutGuests) || 0,
+        totalRent: Number(summaryData.totalRent) || 0,
+        totalDeposit: Number(summaryData.totalDeposit) || 0
+      };
+      const merged = offset === 0
+        ? rows
+        : [...guestCheckins, ...rows]
+          .filter((guest, index, entries) => entries.findIndex((entry) => entry.id === guest.id) === index)
+          .sort((left, right) =>
+            new Date(right.checkInTime).getTime() - new Date(left.checkInTime).getTime()
+            || right.id - left.id
+          );
       setGuestCheckins(merged);
+      setGuestCheckinSummary(summary);
+      setNextGuestCheckinOffset(offset + rows.length);
+      setHasMoreGuestCheckins(
+        rows.length === GUEST_CHECKIN_PAGE_SIZE && offset + rows.length < summary.totalGuests
+      );
+      if (offset > 0) {
+        setVisibleGuestCount((current) => current + rows.length);
+      }
       setPreviousGuestHistory((previous) => mergeGuestHistory(previous, merged));
       writeGuestCheckinCache(getGuestCheckinCacheKey(mode, selectedDate), merged);
     } catch (err) {
-      setError(getErrorMessage(err, `Failed to load ${mode} consolidated guest check-ins`));
+      if (requestId === consolidatedRequestIdRef.current) {
+        setError(getErrorMessage(err, `Failed to load ${mode} consolidated guest check-ins`));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === consolidatedRequestIdRef.current) {
+        if (offset === 0) {
+          setLoading(false);
+        } else {
+          loadingMoreGuestCheckinsRef.current = false;
+          setLoadingMoreGuestCheckins(false);
+        }
+      }
     }
   };
+
+  const loadMoreGuestCheckins = () => {
+    if (loading || loadingMoreGuestCheckinsRef.current || loadingMoreGuestCheckins || guestSearchLoading || error) {
+      return;
+    }
+
+    if (visibleGuestCount < orderedGuestCheckins.length) {
+      setVisibleGuestCount((current) =>
+        Math.min(current + GUEST_CHECKIN_PAGE_SIZE, orderedGuestCheckins.length)
+      );
+      return;
+    }
+
+    if (hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim()) {
+      fetchConsolidatedGuestCheckins(viewMode, nextGuestCheckinOffset);
+    }
+  };
+
+  useEffect(() => {
+    const target = loadMoreGuestsRef.current;
+    const hasLocalEntries = visibleGuestCount < orderedGuestCheckins.length;
+    const canFetchAnotherPage = hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim();
+    if (
+      !target
+      || (!hasLocalEntries && !canFetchAnotherPage)
+      || loading
+      || loadingMoreGuestCheckinsRef.current
+      || loadingMoreGuestCheckins
+      || guestSearchLoading
+      || error
+    ) {
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        loadMoreGuestCheckins();
+      }
+    }, { rootMargin: '0px 0px 200px 0px' });
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [
+    error,
+    guestSearchLoading,
+    hasMoreGuestCheckins,
+    loading,
+    loadingMoreGuestCheckins,
+    nextGuestCheckinOffset,
+    guestCheckins,
+    orderedGuestCheckins.length,
+    phoneFilter,
+    selectedDate,
+    viewMode,
+    visibleGuestCount
+  ]);
 
   useEffect(() => {
     fetchStatuses();
@@ -1143,28 +1316,38 @@ export default function GuestCheckinManagement() {
     }
 
     if (viewMode === 'daily') {
+      consolidatedRequestIdRef.current += 1;
+      loadingMoreGuestCheckinsRef.current = false;
+      setLoadingMoreGuestCheckins(false);
       if (!selectedDate) {
         setGuestCheckins([]);
+        setGuestCheckinSummary({ totalGuests: 0, activeGuests: 0, checkedOutGuests: 0, totalRent: 0, totalDeposit: 0 });
+        setHasMoreGuestCheckins(false);
+        setLoading(false);
         return;
       }
 
-      if (!selectedStatus) {
+      if (!selectedStatusId) {
         setGuestCheckins([]);
+        setGuestCheckinSummary({ totalGuests: 0, activeGuests: 0, checkedOutGuests: 0, totalRent: 0, totalDeposit: 0 });
+        setHasMoreGuestCheckins(false);
+        setLoading(false);
         setError(null);
         return;
       }
 
-      fetchGuestCheckins(selectedStatus.id);
+      fetchGuestCheckins(selectedStatusId);
       return;
     }
 
     if (!selectedDate) {
       setGuestCheckins([]);
+      setGuestCheckinSummary({ totalGuests: 0, activeGuests: 0, checkedOutGuests: 0, totalRent: 0, totalDeposit: 0 });
       return;
     }
 
     fetchConsolidatedGuestCheckins(viewMode);
-  }, [selectedDate, viewMode, statuses, selectedStatus]);
+  }, [selectedDate, viewMode, selectedStatusId]);
 
   useEffect(() => {
     setCollapsedGuestIds((prev) => {
@@ -1798,7 +1981,7 @@ export default function GuestCheckinManagement() {
           <p>
             {phoneFilter.trim()
               ? `Showing ${filteredGuestCheckins.length} guest check-in${filteredGuestCheckins.length === 1 ? '' : 's'} matching ${phoneFilter} across all periods`
-              : `Showing ${filteredGuestCheckins.length} of ${guestCheckins.length} guest check-in${guestCheckins.length === 1 ? '' : 's'}`}
+              : `Showing ${Math.min(guestCheckins.length, consolidatedStats.totalGuests)} of ${consolidatedStats.totalGuests} guest check-in${consolidatedStats.totalGuests === 1 ? '' : 's'}`}
           </p>
         </div>
       )}
@@ -2077,14 +2260,14 @@ export default function GuestCheckinManagement() {
           </div>
         ) : (
           <div className="items-grid guest-checkin-list-grid">
-            {activeGuestCheckins.length > 0 && (
+            {visibleActiveGuestCheckins.length > 0 && (
               <h3 className="guest-checkin-group-heading active-guests-heading">
-                Active Guests ({activeGuestCheckins.length})
+                Active Guests ({phoneFilter.trim() ? activeGuestCheckins.length : consolidatedStats.activeGuests})
               </h3>
             )}
-            {[...activeGuestCheckins, ...checkedOutGuestCheckins].map((guest, index) => {
+            {[...visibleActiveGuestCheckins, ...visibleCheckedOutGuestCheckins].map((guest, index) => {
               const isCheckedOut = Boolean(guest.checkOutTime);
-              const isFirstCheckedOut = isCheckedOut && index === activeGuestCheckins.length;
+              const isFirstCheckedOut = isCheckedOut && index === visibleActiveGuestCheckins.length;
               const isCollapsed = collapsedGuestIds[guest.id] ?? true;
               const stayDays = getGuestStayDays(guest);
               return (
@@ -2097,7 +2280,7 @@ export default function GuestCheckinManagement() {
                         aria-expanded={!checkedOutGroupCollapsed}
                         onClick={() => setCheckedOutGroupCollapsed((collapsed) => !collapsed)}
                       >
-                        <span>Checked-Out Guests ({checkedOutGuestCheckins.length})</span>
+                        <span>Checked-Out Guests ({phoneFilter.trim() ? checkedOutGuestCheckins.length : consolidatedStats.checkedOutGuests})</span>
                         <svg
                           className={checkedOutGroupCollapsed ? '' : 'is-expanded'}
                           viewBox="0 0 20 20"
@@ -2396,6 +2579,12 @@ export default function GuestCheckinManagement() {
                 </Fragment>
               );
             })}
+            {(visibleGuestCheckins.length < orderedGuestCheckins.length
+              || (hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim())) && (
+              <div ref={loadMoreGuestsRef} className="guest-checkin-load-more" role="status" aria-live="polite">
+                {loadingMoreGuestCheckins ? 'Loading more guest check-ins…' : 'Scroll to load more guest check-ins'}
+              </div>
+            )}
           </div>
         )}
       </div>

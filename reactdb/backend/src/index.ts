@@ -2285,6 +2285,13 @@ app.get('/api/rooms/occupancy', async (req: Request, res: Response) => {
         ISNULL(CAST(rd.Rent AS FLOAT), 0) as roomRent,
         ISNULL(rd.Beds, 0) as beds,
         CASE WHEN o.Id IS NOT NULL THEN 1 ELSE 0 END as isOccupied,
+        CAST(CASE WHEN EXISTS (
+          SELECT 1
+          FROM DailyGuestCheckIn g
+          WHERE REPLACE(LOWER(LTRIM(RTRIM(COALESCE(g.VisitingRoomNo, '')))), 'room ', '')
+            = REPLACE(LOWER(LTRIM(RTRIM(COALESCE(rd.Number, '')))), 'room ', '')
+            AND g.CheckOutTime IS NULL
+        ) THEN 1 ELSE 0 END AS BIT) as hasTemporaryGuest,
         o.TenantId as tenantId,
         t.Name as tenantName,
         t.Phone as tenantPhone,
@@ -5947,6 +5954,109 @@ app.get('/api/guest-checkins/search', async (req: Request, res: Response) => {
     res.json(result.recordset.map(normalizeGuestCheckinFilesForResponse));
   } catch (error) {
     res.status(500).json({ error: 'Failed to search guest check-ins', details: error });
+  }
+});
+
+app.get('/api/guest-checkins/consolidated', async (req: Request, res: Response) => {
+  const startDate = typeof req.query.startDate === 'string' ? req.query.startDate : '';
+  const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : '';
+  const offsetValue = req.query.offset === undefined ? 0 : Number(req.query.offset);
+  const pageSizeValue = req.query.pageSize === undefined ? 5 : Number(req.query.pageSize);
+  const isValidDate = (value: string): boolean => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return false;
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  };
+
+  if (!isValidDate(startDate) || !isValidDate(endDate) || startDate > endDate) {
+    return res.status(400).json({ error: 'Valid startDate and endDate values are required' });
+  }
+
+  if (
+    !Number.isSafeInteger(offsetValue) || offsetValue < 0
+    || !Number.isSafeInteger(pageSizeValue) || pageSizeValue < 1
+  ) {
+    return res.status(400).json({ error: 'offset must be non-negative and pageSize must be a positive integer' });
+  }
+
+  const offset = Math.min(offsetValue, 2147483647);
+  const pageSize = Math.min(pageSizeValue, 50);
+
+  try {
+    const pool = getPool();
+    const start = new Date(`${startDate}T00:00:00.000Z`);
+    const end = new Date(`${endDate}T00:00:00.000Z`);
+    const summaryResult = await pool.request()
+      .input('startDate', sql.Date, start)
+      .input('endDate', sql.Date, end)
+      .query(`
+        SELECT
+          COUNT(*) as totalGuests,
+          SUM(CASE WHEN g.CheckOutTime IS NULL THEN 1 ELSE 0 END) as activeGuests,
+          SUM(CASE WHEN g.CheckOutTime IS NOT NULL THEN 1 ELSE 0 END) as checkedOutGuests,
+          ISNULL(SUM(CAST(ISNULL(g.RentAmount, 0) AS FLOAT)), 0) as totalRent,
+          ISNULL(SUM(CAST(ISNULL(g.DepositAmount, 0) AS FLOAT)), 0) as totalDeposit
+        FROM DailyGuestCheckIn g
+        INNER JOIN DailyRoomStatus d ON d.Id = g.DailyStatusId
+        WHERE d.[Date] >= @startDate
+          AND d.[Date] < DATEADD(DAY, 1, @endDate)
+      `);
+
+    const entriesResult = await pool.request()
+      .input('startDate', sql.Date, start)
+      .input('endDate', sql.Date, end)
+      .input('offset', sql.Int, offset)
+      .input('pageSize', sql.Int, pageSize)
+      .query(`
+        SELECT
+          g.Id as id,
+          g.DailyStatusId as dailyStatusId,
+          d.[Date] as statusDate,
+          g.GuestName as guestName,
+          g.PhoneNumber as phoneNumber,
+          g.Purpose as purpose,
+          g.VisitingRoomNo as visitingRoomNo,
+          ISNULL(CAST(g.RentAmount AS FLOAT), 0) as rentAmount,
+          ISNULL(CAST(g.DepositAmount AS FLOAT), 0) as depositAmount,
+          g.CheckInTime as checkInTime,
+          g.CheckOutTime as checkOutTime,
+          g.ProofUrl as proofUrl,
+          g.PhotoUrl as photoUrl,
+          g.Proof2Url as proof2Url,
+          g.Proof3Url as proof3Url,
+          g.Proof4Url as proof4Url,
+          g.Proof5Url as proof5Url,
+          g.Proof6Url as proof6Url,
+          g.Proof7Url as proof7Url,
+          g.Proof8Url as proof8Url,
+          g.Proof9Url as proof9Url,
+          g.Proof10Url as proof10Url,
+          g.Photo2Url as photo2Url,
+          g.Photo3Url as photo3Url,
+          g.Photo4Url as photo4Url,
+          g.Photo5Url as photo5Url,
+          g.Photo6Url as photo6Url,
+          g.Photo7Url as photo7Url,
+          g.Photo8Url as photo8Url,
+          g.Photo9Url as photo9Url,
+          g.Photo10Url as photo10Url
+        FROM DailyGuestCheckIn g
+        INNER JOIN DailyRoomStatus d ON d.Id = g.DailyStatusId
+        WHERE d.[Date] >= @startDate
+          AND d.[Date] < DATEADD(DAY, 1, @endDate)
+        ORDER BY g.CheckInTime DESC, g.Id DESC
+        OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
+      `);
+
+    res.json({
+      entries: entriesResult.recordset.map(normalizeGuestCheckinFilesForResponse),
+      summary: summaryResult.recordset[0]
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to retrieve consolidated guest check-ins', details: error });
   }
 });
 
