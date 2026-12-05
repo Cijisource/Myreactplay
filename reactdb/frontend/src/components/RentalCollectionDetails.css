@@ -3416,3 +3416,74 @@
     min-width: 0;
   }
 }
+
+@media (min-width: 1280px) {
+  .current-month-status-card .current-month-table-wrapper {
+    overflow-x: auto;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid {
+    width: 100%;
+    min-width: 100%;
+    table-layout: fixed;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th,
+  .current-month-status-card .current-month-table.compact-grid td {
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th {
+    white-space: normal;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(1),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(1) {
+    width: 5%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(2),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(2) {
+    width: 15%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(3),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(3) {
+    width: 8%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(4),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(4),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(10),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(10) {
+    width: 9%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(5),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(5),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(6),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(6),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(7),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(7),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(8),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(8) {
+    width: 8%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(9),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(9) {
+    width: 7%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(11),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(11) {
+    width: 6%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(12),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(12) {
+    width: 9%;
+  }
+}
