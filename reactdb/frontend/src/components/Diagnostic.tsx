@@ -2,6 +2,29 @@ import { useState, useEffect } from 'react';
 import { apiService } from '../api';
 import './ManagementStyles.css';
 
+interface TableUpdate {
+  tableName: string;
+  rowCount: number | string;
+  rowsUpdated: number | string;
+  tableSizeKb: number | string;
+  lastUpdated: string | null;
+}
+
+const formatTableSize = (sizeKb: number | string): string => {
+  const parsedSizeKb = Number(sizeKb);
+  if (!Number.isFinite(parsedSizeKb) || parsedSizeKb <= 0) return '0 KB';
+  if (parsedSizeKb < 1024) {
+    return `${parsedSizeKb.toLocaleString(undefined, { maximumFractionDigits: 1 })} KB`;
+  }
+
+  const sizeMb = parsedSizeKb / 1024;
+  if (sizeMb < 1024) {
+    return `${sizeMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+  }
+
+  return `${(sizeMb / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
+};
+
 export default function Diagnostic() {
   const [schema, setSchema] = useState<any[]>([]);
   const [sample, setSample] = useState<any[]>([]);
@@ -9,10 +32,14 @@ export default function Diagnostic() {
   const [dbStatus, setDbStatus] = useState<string>('loading');
   const [tables, setTables] = useState<any[]>([]);
   const [connection, setConnection] = useState<any | null>(null);
-  const [tableUpdates, setTableUpdates] = useState<any[]>([]);
+  const [tableUpdates, setTableUpdates] = useState<TableUpdate[]>([]);
   const [tableUpdatesNote, setTableUpdatesNote] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const totalTableSizeKb = tableUpdates.reduce((total, table) => {
+    const tableSizeKb = Number(table.tableSizeKb);
+    return total + (Number.isFinite(tableSizeKb) ? tableSizeKb : 0);
+  }, 0);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -181,6 +208,16 @@ export default function Diagnostic() {
         </div>
       </div>
 
+      <div style={{ marginBottom: '30px' }}>
+        <h2>Connected API</h2>
+        <div style={{ background: '#f9f9f9', padding: '15px', borderRadius: '8px', border: '1px solid #ddd' }}>
+          <p style={{ margin: '0 0 8px' }}><strong>API base URL:</strong></p>
+          <code style={{ display: 'block', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {apiService.getApiBaseUrl()}
+          </code>
+        </div>
+      </div>
+
       {connection && (
         <div style={{ marginBottom: '30px' }}>
           <h2>Connected Database</h2>
@@ -203,6 +240,7 @@ export default function Diagnostic() {
                 <tr>
                   <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'left' }}>Table</th>
                   <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Rows</th>
+                  <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Size</th>
                   <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Rows updated</th>
                   <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'left' }}>Last updated</th>
                 </tr>
@@ -212,11 +250,23 @@ export default function Diagnostic() {
                   <tr key={table.tableName}>
                     <td style={{ padding: '10px', border: '1px solid #ddd' }}><strong>{table.tableName}</strong></td>
                     <td style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>{Number(table.rowCount).toLocaleString()}</td>
+                    <td style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right', whiteSpace: 'nowrap' }}>{formatTableSize(table.tableSizeKb)}</td>
                     <td style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>{Number(table.rowsUpdated).toLocaleString()}</td>
                     <td style={{ padding: '10px', border: '1px solid #ddd' }}>{table.lastUpdated ? new Date(table.lastUpdated).toLocaleString() : 'No update recorded'}</td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2} style={{ padding: '10px', border: '1px solid #ddd' }}>
+                    <strong>Total size ({tableUpdates.length} tables)</strong>
+                  </td>
+                  <td style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <strong>{formatTableSize(totalTableSizeKb)}</strong>
+                  </td>
+                  <td colSpan={2} style={{ padding: '10px', border: '1px solid #ddd' }} />
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>

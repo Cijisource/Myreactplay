@@ -100,6 +100,7 @@ function Chat({ onClose }: { onClose: () => void }) {
   const [reactionPickerMessageId, setReactionPickerMessageId] = useState<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [mediaUrls, setMediaUrls] = useState<Record<number, string>>({});
+  const [imagePreview, setImagePreview] = useState<{ url: string; fileName: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
@@ -110,6 +111,7 @@ function Chat({ onClose }: { onClose: () => void }) {
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imagePreviewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const loadingOlderRef = useRef(false);
@@ -221,6 +223,25 @@ function Chat({ onClose }: { onClose: () => void }) {
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, [mediaKey]);
+
+  useEffect(() => {
+    if (!imagePreview) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setImagePreview(null);
+        window.requestAnimationFrame(() => imagePreviewTriggerRef.current?.focus());
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [imagePreview]);
+
+  const closeImagePreview = () => {
+    setImagePreview(null);
+    window.requestAnimationFrame(() => imagePreviewTriggerRef.current?.focus());
+  };
 
   useEffect(() => {
     const thread = threadRef.current;
@@ -806,9 +827,17 @@ function Chat({ onClose }: { onClose: () => void }) {
                         return (
                           <div className="chat-attachment" key={media.id}>
                             {mediaUrl && isPreviewableImage ? (
-                              <a href={mediaUrl} target="_blank" rel="noreferrer" aria-label={`Open ${media.fileName}`}>
+                              <button
+                                type="button"
+                                className="chat-image-open-button"
+                                aria-label={`Preview ${media.fileName}`}
+                                onClick={(event) => {
+                                  imagePreviewTriggerRef.current = event.currentTarget;
+                                  setImagePreview({ url: mediaUrl, fileName: media.fileName });
+                                }}
+                              >
                                 <img src={mediaUrl} alt={media.fileName} loading="lazy" />
-                              </a>
+                              </button>
                             ) : mediaUrl && isPreviewableVideo ? (
                               <video src={mediaUrl} controls preload="metadata">
                                 Your browser does not support video playback.
@@ -889,6 +918,34 @@ function Chat({ onClose }: { onClose: () => void }) {
         </div>
 
       </div>
+
+      {imagePreview && (
+        <div className="chat-image-preview-overlay" onClick={closeImagePreview}>
+          <div
+            className="chat-image-preview-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="chat-image-preview-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="chat-image-preview-header">
+              <h2 id="chat-image-preview-title" title={imagePreview.fileName}>{imagePreview.fileName}</h2>
+              <button
+                type="button"
+                className="chat-image-preview-close"
+                onClick={closeImagePreview}
+                aria-label="Close image preview"
+                autoFocus
+              >
+                ×
+              </button>
+            </div>
+            <div className="chat-image-preview-content">
+              <img src={imagePreview.url} alt={imagePreview.fileName} />
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -2033,8 +2033,8 @@ export default function RentalCollectionDetails() {
               <table className="payment-table current-month-table compact-grid">
                 <thead>
                   <tr>
-                    <th>Tenant</th>
                     <th>Room</th>
+                    <th>Tenant</th>
                     <th>Check-Out</th>
                     <th>Pro-Rata Rent</th>
                     <th>Charges (EB)</th>
@@ -2074,6 +2074,7 @@ export default function RentalCollectionDetails() {
                         key={item.occupancyId}
                         className={`${isShop ? 'shop-row' : ''} ${tenantReviewDecision ? `review-${tenantReviewDecision}` : 'review-pending'}`.trim()}
                       >
+                        <td className={isShop ? 'shop-cell' : ''}><strong>{item.roomNumber}</strong></td>
                         <td className="tenant-cell">
                           <div className="tenant-name-with-info">
                             <strong>{item.tenantName}</strong>
@@ -2097,7 +2098,6 @@ export default function RentalCollectionDetails() {
                             </button>
                           </div>
                         </td>
-                        <td className={isShop ? 'shop-cell' : ''}><strong>{item.roomNumber}</strong></td>
                         <td className="checkout-cell">
                           <div className="checkout-cell-content">
                             {item.checkOutDate

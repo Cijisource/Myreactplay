@@ -276,12 +276,13 @@ export default function ServiceAllocationManagement() {
           ]}
           placeholder="Sort by..."
         />
-        {(filterCategory || filterRoom) && (
+        {(filterCategory || filterRoom || searchQuery) && (
           <button
             className="btn btn-sm btn-secondary"
             onClick={() => {
               setFilterCategory('');
               setFilterRoom('');
+              setSearchQuery('');
             }}
             title="Clear all filters"
           >
@@ -334,10 +335,13 @@ export default function ServiceAllocationManagement() {
         </div>
       )}
 
-      <div className="filter-info">
-        {(filterCategory || filterRoom || searchQuery) && (
-          <p>Showing {filteredAllocations.length} of {allocations.length} allocations</p>
-        )}
+      <div className="filter-info allocation-results-bar" aria-live="polite">
+        <span>
+          Showing <strong>{filteredAllocations.length}</strong> of {allocations.length} allocations
+        </span>
+        <span className="allocation-results-context">
+          {filterCategory || filterRoom || searchQuery ? 'Filtered results' : 'All service allocations'}
+        </span>
       </div>
 
       {loading ? (
@@ -356,55 +360,87 @@ export default function ServiceAllocationManagement() {
               <div key={consumerNo} className="consumer-section">
                 <div className="consumer-header">
                   <div>
-                    <h3 className="consumer-title">
-                      👤 {consumerGroup.consumerName || 'Unknown Service'}
-                    </h3>
+                  <div className="consumer-identity">
+                    <span className="consumer-service-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M13.5 2 5 13h6l-.5 9 8.5-12h-6l.5-8Z" />
+                      </svg>
+                    </span>
+                    <div className="consumer-title-block">
+                      <h3 className="consumer-title">
+                        {consumerGroup.consumerName || 'Unknown Service'}
+                      </h3>
+                      <span className="consumer-service-caption">Electricity service</span>
+                    </div>
+                  </div>
                     <p className="consumer-meta">
-                      <span className="consumer-no">Consumer No: {consumerNo}</span>
+                    <span className="consumer-no">
+                      <span>Consumer number</span>
+                      <strong>{consumerNo}</strong>
+                    </span>
                       {billingRecord && (
                         <>
                           <span className="consumer-payment-date">
-                            Last Bill: {new Date(billingRecord.billDate).toLocaleDateString()}
+                          <span>Last bill</span>
+                          <strong>{new Date(billingRecord.billDate).toLocaleDateString()}</strong>
                           </span>
                           <span className="consumer-bill-amount">
-                            Amount: ₹{parseFloat(billingRecord.billAmount?.toString() || '0').toFixed(2)}
+                          <span>Bill amount</span>
+                          <strong>₹{parseFloat(billingRecord.billAmount?.toString() || '0').toFixed(2)}</strong>
                           </span>
                           {billingRecord.billedUnits !== undefined && billingRecord.billedUnits !== null && (
                             <span className="consumer-billed-units">
-                              Billed Units: {billingRecord.billedUnits} units
+                            <span>Billed units</span>
+                            <strong>{billingRecord.billedUnits} units</strong>
                             </span>
                           )}
                         </>
                       )}
                       {consumerGroup.serviceCategory && (
-                        <span className="consumer-category">Category: {consumerGroup.serviceCategory}</span>
+                      <span className="consumer-category">
+                        <span>Category</span>
+                        <strong>{consumerGroup.serviceCategory}</strong>
+                      </span>
                       )}
                       {consumerGroup.load && (
-                        <span className="consumer-load">Load: {consumerGroup.load}</span>
+                      <span className="consumer-load">
+                        <span>Load</span>
+                        <strong>{consumerGroup.load}</strong>
+                      </span>
                       )}
                     </p>
                   </div>
-                  <span className="consumer-count">({consumerGroup.allocations.length})</span>
+                <span className="consumer-count">
+                  <strong>{consumerGroup.allocations.length}</strong>
+                  <span>{consumerGroup.allocations.length === 1 ? 'room' : 'rooms'}</span>
+                </span>
                 </div>
                 <div className="table-responsive">
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Service</th>
-                        <th>Category</th>
-                        <th>Room</th>
-                        <th>Meter No</th>
-                        <th>Billed Units</th>
-                        <th>Actions</th>
+                      <th scope="col">Service</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">Room</th>
+                      <th scope="col">Meter No</th>
+                      <th scope="col">Billed Units</th>
+                      <th scope="col">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {consumerGroup.allocations.map((allocation) => (
                         <tr key={allocation.id}>
-                          <td>{allocation.service?.consumerName || 'N/A'}</td>
-                          <td>{allocation.service?.serviceCategory || 'N/A'}</td>
-                          <td>Room {allocation.room?.number || 'N/A'}</td>
-                          <td>{allocation.service?.meterNo || 'N/A'}</td>
+                        <td><span className="allocation-service-value">{allocation.service?.consumerName || 'N/A'}</span></td>
+                        <td><span className="allocation-category-value">{allocation.service?.serviceCategory || 'N/A'}</span></td>
+                        <td>
+                          <span className="allocation-room-value">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6" />
+                            </svg>
+                            Room {allocation.room?.number || 'N/A'}
+                          </span>
+                        </td>
+                        <td><span className="allocation-meter-value">{allocation.service?.meterNo || 'N/A'}</span></td>
                           <td>
                             {(allocation.lastMonthPayment?.billedUnits ?? allocation.lastPayment?.billedUnits) !== undefined &&
                               (allocation.lastMonthPayment?.billedUnits ?? allocation.lastPayment?.billedUnits) !== null ? (

@@ -1,5 +1,6 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import swaggerUi from 'swagger-ui-express';
 import { initializeDatabase, closeDatabase, getDatabaseConnectionInfo, getPool } from './database';
 import sql from 'mssql';
 import jwt from 'jsonwebtoken';
@@ -330,6 +331,17 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json());
+app.get('/api/openapi.yaml', (_req: Request, res: Response) => {
+  res.type('text/yaml').sendFile(path.resolve(__dirname, '../openapi.yaml'));
+});
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(undefined, {
+  customSiteTitle: 'Mansion API Documentation',
+  swaggerOptions: {
+    url: '/api/openapi.yaml',
+    filter: true,
+    displayRequestDuration: true,
+  },
+}));
 // Serve static files from complains folder via API path and direct path
 app.use('/api/complains', express.static(complainsDir));
 app.get('/api/complains/:fileName', async (req: Request, res: Response) => {
@@ -632,6 +644,11 @@ app.get('/api/diagnostic/table-updates', async (req: Request, res: Response) => 
             AND partitionStats.index_id IN (0, 1)
         ), 0) [rowCount],
         COALESCE((
+          SELECT SUM(partitionStats.reserved_page_count) * 8
+          FROM sys.dm_db_partition_stats partitionStats
+          WHERE partitionStats.object_id = t.object_id
+        ), 0) [tableSizeKb],
+        COALESCE((
           SELECT SUM(indexStats.user_updates)
           FROM sys.dm_db_index_usage_stats indexStats
           WHERE indexStats.database_id = DB_ID()
@@ -650,7 +667,7 @@ app.get('/api/diagnostic/table-updates', async (req: Request, res: Response) => 
 
     res.json({
       tables: result.recordset,
-      metadataNote: 'Rows updated is cumulative SQL Server index update activity since the relevant usage statistics were last reset.',
+      metadataNote: 'Table size is reserved storage, including indexes. Rows updated is cumulative SQL Server index update activity since the relevant usage statistics were last reset.',
     });
   } catch (error) {
     console.error('Get table update diagnostics error:', error);

@@ -566,24 +566,21 @@ const ListMediaSection = React.memo(({
       {/* Videos */}
       <div className="media-type-group">
         <div className="media-type-header">🎥 Videos ({(mediaFiles[status.id] || []).filter((m: MediaFile) => m.mediaType === 'video').length}/2)</div>
-        <div className="media-gallery">
+        <div className="media-gallery media-video-gallery">
           {(mediaFiles[status.id] || [])
             .filter((m: MediaFile) => m.mediaType === 'video')
             .sort((a: MediaFile, b: MediaFile) => a.sequenceNumber - b.sequenceNumber)
             .map((media: MediaFile) => (
               <div key={media.id} className="media-item">
-                <video 
-                  className="media-thumbnail" 
-                  autoPlay
-                  muted
-                  loop
+                <video
+                  className="media-thumbnail media-video-player"
+                  controls
                   playsInline
                   preload="metadata"
-                  aria-label={`Preview of ${media.fileName}`}
-                  onClick={() => onOpenFullscreen(media, status.id)}
-                  style={{ cursor: 'pointer' }}
+                  aria-label={`Play ${media.fileName}`}
                 >
                   <source src={getFileUrl(media.filePath)} type={media.mimeType || 'video/mp4'} />
+                  Your browser does not support video playback.
                 </video>
                 {isAdmin && (
                   <button

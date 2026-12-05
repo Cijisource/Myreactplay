@@ -626,21 +626,21 @@ export const ComplaintsManagement: React.FC = () => {
             {filteredComplaints.length > 0 ? (
               filteredComplaints.map((complaint) => (
                 <tr key={complaint.id}>
-                  <td>{complaint.id}</td>
-                  <td className="room-cell">Room {complaint.roomNumber}</td>
-                  <td className="description-cell" title={complaint.description}>
-                    {complaint.description.substring(0, 50)}...
+                  <td data-label="ID">{complaint.id}</td>
+                  <td data-label="Room" className="room-cell">Room {complaint.roomNumber}</td>
+                  <td data-label="Description" className="description-cell" title={complaint.description}>
+                    {complaint.description}
                   </td>
-                  <td>{complaint.complaintTypeName}</td>
-                  <td>
+                  <td data-label="Type">{complaint.complaintTypeName}</td>
+                  <td data-label="Status">
                     <span className={`status-badge ${complaint.complaintStatusName.toLowerCase()}`}>
                       {complaint.complaintStatusName}
                     </span>
                   </td>
-                  <td>{formatDate(complaint.createdDate)}</td>
-                  <td>{complaint.closedDate ? formatDate(complaint.closedDate) : '-'}</td>
-                  <td className="charges-cell">{formatCurrency(complaint.charges)}</td>
-                  <td className="details-cell">
+                  <td data-label="Created Date">{formatDate(complaint.createdDate)}</td>
+                  <td data-label="Closed Date">{complaint.closedDate ? formatDate(complaint.closedDate) : '-'}</td>
+                  <td data-label="Charges" className="charges-cell">{formatCurrency(complaint.charges)}</td>
+                  <td data-label="Evidence" className="details-cell">
                     <div className="proof-icons">
                       {complaint.proof1Url && (
                         <button
@@ -672,9 +672,12 @@ export const ComplaintsManagement: React.FC = () => {
                           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
                         </button>
                       )}
+                      {!complaint.proof1Url && !complaint.proof2Url && !complaint.videoUrl && (
+                        <span className="complaint-no-evidence">No attachments</span>
+                      )}
                     </div>
                   </td>
-                  <td className="actions-cell">
+                  <td data-label="Actions" className="actions-cell">
                     <button
                       className="btn-action btn-edit"
                       onClick={() => openEditModal(complaint)}
@@ -834,7 +837,7 @@ export const ComplaintsManagement: React.FC = () => {
                     ['proof2', 'proof2Url', 'Proof 2', 'Image'],
                     ['video', 'videoUrl', 'Video', 'Video']
                   ] as const).map(([field, urlField, label, type]) => (
-                    <div className="complaint-upload-card" key={field}>
+                    <div className={`complaint-upload-card complaint-upload-${field}`} key={field}>
                       <label htmlFor={field}>{label}</label>
                       <input
                         type="file"

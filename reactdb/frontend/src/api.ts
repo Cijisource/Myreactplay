@@ -485,6 +485,7 @@ export const getComplaintFileUrl = (filePath: string): string => {
 };
 
 export const apiService = {
+  getApiBaseUrl: () => new URL(API_URL, window.location.origin).toString(),
   getHealth: () => api.get('/health'),
   getDatabaseStatus: () => api.get('/database/status'),
   getTables: () => api.get('/tables'),

@@ -1414,3 +1414,112 @@
     flex-direction: column;
   }
 }
+
+@media (max-width: 640px) {
+  .rental-container .table-wrapper {
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .rental-container .summary-table,
+  .rental-container .details-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .rental-container .summary-table thead,
+  .rental-container .details-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .rental-container .summary-table tbody,
+  .rental-container .details-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .rental-container .summary-table tbody tr,
+  .rental-container .details-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+    padding: 4px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+
+  .rental-container .summary-table td,
+  .rental-container .details-table td {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .rental-container .summary-table td::before,
+  .rental-container .details-table td::before {
+    content: attr(data-label);
+    color: #64748b;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 1.3;
+    text-transform: uppercase;
+  }
+
+  .rental-container .summary-table td:first-child,
+  .rental-container .details-table td.tenant-name,
+  .rental-container .details-table td.actions {
+    grid-column: 1 / -1;
+  }
+
+  .rental-container .summary-table td:first-child,
+  .rental-container .details-table td.tenant-name {
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .rental-container .summary-table td:last-child,
+  .rental-container .details-table tbody tr > td:last-child {
+    border-bottom: 0;
+  }
+
+  .rental-container .details-table td.paid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    white-space: normal;
+  }
+
+  .rental-container .details-table td.paid::before {
+    grid-column: 1 / -1;
+  }
+
+  .rental-container .details-table td.paid span {
+    min-width: 0;
+  }
+
+  .rental-container .details-table td.actions .edit-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

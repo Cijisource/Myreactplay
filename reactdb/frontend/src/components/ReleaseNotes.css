@@ -1,0 +1,83 @@
+.release-notes-container .release-notes-release {
+  padding: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+}
+
+.release-notes-release-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.release-notes-date {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.release-notes-release-heading h3 {
+  margin: 6px 0 0;
+  color: #0f172a;
+  font-size: clamp(1.05rem, 2.5vw, 1.3rem);
+}
+
+.release-notes-badge {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.release-notes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+
+.release-notes-card {
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #f8fafc;
+}
+
+.release-notes-category {
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.release-notes-card h4 {
+  margin: 8px 0 6px;
+  color: #1e293b;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.release-notes-card p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+  .release-notes-container .release-notes-release {
+    padding: 16px;
+  }
+
+  .release-notes-release-heading {
+    align-items: center;
+  }
+}

@@ -5074,6 +5074,19 @@
   background: #0f172a;
 }
 
+.daily-status-container .daily-status-card .media-gallery.media-video-gallery {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.daily-status-container .daily-status-card .media-video-player {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #0f172a;
+  cursor: default;
+}
+
 .daily-status-container .daily-status-card .media-item .btn {
   padding: 4px 6px;
   font-size: 0.72rem;
@@ -7708,4 +7721,292 @@
 .guest-checkin-container .guest-card-overview-grid .guest-card-checkout-row span {
   font-size: 0.94rem;
   font-weight: 750;
+}
+
+.management-container:has(.allocation-header) {
+  color: #0f172a;
+}
+
+.management-container:has(.allocation-header) > .error-message,
+.management-container:has(.allocation-header) > .success-message {
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.allocation-header ~ .toolbar .btn-primary {
+  min-height: 42px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.allocation-results-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.allocation-results-bar strong {
+  color: #1e293b;
+}
+
+.allocation-results-context {
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.allocation-header ~ div .consumer-section {
+  padding: 16px;
+}
+
+.allocation-header ~ div .consumer-header {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.allocation-header ~ div .consumer-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.allocation-header ~ div .consumer-service-icon {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 38px;
+  border: 1px solid #bfdbfe;
+  border-radius: 11px;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.allocation-header ~ div .consumer-service-icon svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.allocation-header ~ div .consumer-title-block {
+  min-width: 0;
+}
+
+.allocation-header ~ div .consumer-title {
+  margin: 0;
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.allocation-header ~ div .consumer-service-caption {
+  display: block;
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.allocation-header ~ div .consumer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.allocation-header ~ div .consumer-meta > span {
+  min-width: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 7px 9px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+}
+
+.allocation-header ~ div .consumer-meta > span > span {
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.allocation-header ~ div .consumer-meta > span > strong {
+  color: #334155;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-no {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-no > strong {
+  color: #1d4ed8;
+  font-variant-numeric: tabular-nums;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-bill-amount {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-bill-amount > strong {
+  color: #047857;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-category {
+  border-color: #ddd6fe;
+  background: #f5f3ff;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-category > strong {
+  color: #6d28d9;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-load {
+  border-color: #fed7aa;
+  background: #fff7ed;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-load > strong {
+  color: #c2410c;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-payment-date {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-payment-date > strong {
+  color: #1d4ed8;
+}
+
+.allocation-header ~ div .consumer-meta > .consumer-billed-units {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.allocation-header ~ div .consumer-count {
+  min-width: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 9px;
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.allocation-header ~ div .consumer-count strong {
+  color: #1e293b;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.allocation-header ~ div .data-table .allocation-service-value {
+  color: #1e293b;
+  font-weight: 700;
+}
+
+.allocation-header ~ div .data-table .allocation-category-value,
+.allocation-header ~ div .data-table .allocation-meter-value,
+.allocation-header ~ div .data-table .allocation-room-value {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.allocation-header ~ div .data-table .allocation-category-value {
+  border-color: #ddd6fe;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.allocation-header ~ div .data-table .allocation-room-value {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.allocation-header ~ div .data-table .allocation-room-value svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.allocation-header ~ div .data-table .allocation-meter-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.allocation-header ~ div .data-table .billed-units {
+  display: inline-flex;
+  padding: 5px 8px;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .allocation-results-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .allocation-header ~ div .consumer-section {
+    padding: 12px;
+  }
+
+  .allocation-header ~ div .consumer-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .allocation-header ~ div .consumer-meta > span {
+    min-width: 0;
+    padding: 7px;
+  }
 }

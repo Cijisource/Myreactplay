@@ -4,6 +4,7 @@ import './styles/mobile.css';
 //import RentalCollection from './components/RentalCollection';
 import RentalCollectionDetails from './components/RentalCollectionDetails';
 import Diagnostic from './components/Diagnostic';
+import ReleaseNotes from './components/ReleaseNotes';
 import TenantManagement from './components/TenantManagement';
 import RoomOccupancy from './components/RoomOccupancy';
 import RoomManagement from './components/RoomManagement';
@@ -28,7 +29,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import type { SearchField } from './components/TenantSearchFilters';
 import Chat from './components/Chat';
 
-type Page = 'home' | 'chat' | 'diagnostic' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
+type Page = 'home' | 'chat' | 'diagnostic' | 'release-notes' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
 
 type NavItem = {
   page: Page;
@@ -47,6 +48,7 @@ const SCREEN_ROLES: Record<Page, string[]> = {
   home: [],
   chat: [],
   diagnostic: ['admin'],
+  'release-notes': ['admin'],
   'rental-collection': ['admin', 'manager', 'accountant', 'property_manager'],
   tenants: ['admin', 'manager', 'property_manager', 'accountant'],
   occupancy: ['admin', 'manager', 'property_manager', 'utilities_manager'],
@@ -115,7 +117,8 @@ const NAV_GROUPS: NavGroup[] = [
       { page: 'users', label: 'Users', roles: SCREEN_ROLES.users },
       { page: 'roles', label: 'Roles & Access', roles: SCREEN_ROLES.roles },
       { page: 'stock', label: 'Stock', roles: SCREEN_ROLES.stock },
-      { page: 'diagnostic', label: 'Diagnostic', roles: SCREEN_ROLES.diagnostic }
+      { page: 'diagnostic', label: 'Diagnostic', roles: SCREEN_ROLES.diagnostic },
+      { page: 'release-notes', label: 'Release Notes', roles: SCREEN_ROLES['release-notes'] }
     ]
   }
 ];
@@ -391,7 +394,13 @@ function AppContent() {
   const visibleNavGroups = NAV_GROUPS
     .map(group => ({
       ...group,
-      items: group.items.filter(hasAccessToItem)
+      items: group.items
+        .filter(hasAccessToItem)
+        .sort((firstItem, secondItem) => {
+          if (firstItem.page === 'home') return -1;
+          if (secondItem.page === 'home') return 1;
+          return firstItem.label.localeCompare(secondItem.label);
+        })
     }))
     .filter(group => group.items.length > 0);
 
@@ -415,6 +424,14 @@ function AppContent() {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.diagnostic}>
           <Diagnostic />
+        </ProtectedRoute>
+      );
+    }
+
+    if (currentPage === 'release-notes') {
+      return (
+        <ProtectedRoute requiredRoles={SCREEN_ROLES['release-notes']}>
+          <ReleaseNotes />
         </ProtectedRoute>
       );
     }
