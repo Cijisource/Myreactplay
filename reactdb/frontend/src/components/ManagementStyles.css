@@ -8011,6 +8011,452 @@
   }
 }
 
+.guest-checkin-container .guest-checkin-card {
+  border: 1px solid #dfe6ef;
+  border-left: 4px solid #0f766e;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.045);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.guest-checkin-container .guest-checkin-card:not(.checked-out) {
+  border-color: #d7e5e3;
+  border-left-color: #0f766e;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.06);
+}
+
+.guest-checkin-container .guest-checkin-card.checked-out {
+  border-color: #e2e8f0;
+  border-left-color: #94a3b8;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.035);
+}
+
+.guest-checkin-container .guest-checkin-card:hover,
+.guest-checkin-container .guest-checkin-card:not(.checked-out):hover,
+.guest-checkin-container .guest-checkin-card.checked-out:hover {
+  border-color: #b7cfc9;
+  border-left-color: #0f766e;
+  box-shadow: 0 9px 22px rgba(15, 23, 42, 0.085);
+  transform: none;
+}
+
+.guest-checkin-container .guest-checkin-card.checked-out:hover {
+  border-color: #cbd5e1;
+  border-left-color: #64748b;
+}
+
+.guest-checkin-container .guest-checkin-card .item-header {
+  align-items: flex-start;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.guest-checkin-container .guest-card-person {
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.guest-checkin-container .guest-card-avatar {
+  width: 46px;
+  height: 46px;
+  flex-basis: 46px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #d9f3ee, #eef8f6);
+  border-color: #c5e5de;
+  color: #0f766e;
+  font-size: 0.85rem;
+}
+
+.guest-checkin-container .guest-card-title-block h4 {
+  color: #172b4d;
+  font-size: 1rem;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.guest-checkin-container .guest-card-status {
+  min-height: 23px;
+  padding: 3px 8px;
+  font-size: 0.63rem;
+  letter-spacing: 0.055em;
+}
+
+.guest-checkin-container .guest-card-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-phone,
+.guest-checkin-container .guest-card-summary .guest-summary-room,
+.guest-checkin-container .guest-card-summary .guest-summary-checkin,
+.guest-checkin-container .guest-card-summary .guest-summary-stay {
+  min-height: 31px;
+  padding: 0.38rem 0.62rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-phone {
+  border-color: #dbeafe;
+  background: #f4f8ff;
+  color: #315a91;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-room {
+  border-color: #d5ebe6;
+  background: #f1f8f6;
+  color: #17685f;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-checkin {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+}
+
+.guest-checkin-container .guest-card-summary .guest-summary-stay {
+  border-color: #cde9df;
+  background: #f0faf5;
+  color: #16634d;
+}
+
+.guest-checkin-container .guest-card-summary .guest-stay-battery {
+  width: 32px;
+  height: 14px;
+  flex-basis: 32px;
+  border-color: #0f766e;
+}
+
+.guest-checkin-container .guest-checkin-card .item-actions {
+  gap: 0.4rem;
+}
+
+.guest-checkin-container .guest-checkin-card .item-actions .sort-select {
+  min-height: 36px;
+  border: 1px solid #d6e0e8;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.guest-checkin-container .guest-checkin-icon-button,
+.guest-checkin-container .btn-collapse-icon {
+  width: 36px;
+  height: 36px;
+  border-color: #e1e7ef;
+  border-radius: 9px;
+  color: #526277;
+}
+
+.guest-checkin-container .guest-card-content {
+  margin-top: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid #e6ebf2;
+  border-radius: 11px;
+  background: #f8fafc;
+}
+
+.guest-checkin-container .guest-card-details {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.guest-checkin-container .guest-card-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.guest-checkin-container .guest-card-room-number {
+  display: flex;
+  min-width: 90px;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.guest-checkin-container .guest-card-room-number > span,
+.guest-checkin-container .guest-card-timeline-item > span {
+  color: #748198;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.guest-checkin-container .guest-card-room-number > strong {
+  color: #0f5d55;
+  font-size: 1.18rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.guest-checkin-container .guest-card-timeline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem 1.4rem;
+}
+
+.guest-checkin-container .guest-card-timeline-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.2rem;
+  text-align: right;
+}
+
+.guest-checkin-container .guest-card-timeline-item > strong {
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.guest-checkin-container .guest-card-overview-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 0.55rem;
+}
+
+.guest-checkin-container .guest-card-overview-grid p {
+  min-height: 54px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.28rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e4eaf1;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.guest-checkin-container .guest-card-overview-grid p strong {
+  color: #748198;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.guest-checkin-container .guest-card-overview-grid p span {
+  width: 100%;
+  color: #263650;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.guest-checkin-container .guest-card-overview-grid p.guest-card-accumulated-rent {
+  border-color: #bfe3d4;
+  background: #f0faf5;
+}
+
+.guest-checkin-container .guest-card-overview-grid p.guest-card-accumulated-rent strong {
+  color: #26745c;
+}
+
+.guest-checkin-container .guest-card-overview-grid p.guest-card-accumulated-rent span {
+  color: #145a45;
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+
+@media (max-width: 600px) {
+  .guest-checkin-container .guest-checkin-card {
+    padding: 0.7rem;
+    border-radius: 12px;
+  }
+
+  .guest-checkin-container .guest-checkin-card .item-header {
+    gap: 0.65rem;
+    padding-bottom: 0.6rem;
+  }
+
+  .guest-checkin-container .guest-card-person {
+    align-items: flex-start;
+  }
+
+  .guest-checkin-container .guest-card-avatar {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+    border-radius: 12px;
+  }
+
+  .guest-checkin-container .guest-card-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .guest-checkin-container .guest-card-summary .guest-summary-phone,
+  .guest-checkin-container .guest-card-summary .guest-summary-room,
+  .guest-checkin-container .guest-card-summary .guest-summary-checkin,
+  .guest-checkin-container .guest-card-summary .guest-summary-stay {
+    min-width: 0;
+    min-height: 32px;
+    padding: 0.35rem 0.45rem;
+    font-size: 0.67rem;
+  }
+
+  .guest-checkin-container .guest-card-summary .guest-summary-checkin {
+    grid-column: 1 / -1;
+  }
+
+  .guest-checkin-container .guest-card-content {
+    padding: 0.6rem;
+  }
+
+  .guest-checkin-container .guest-card-detail-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 0.65rem;
+  }
+
+  .guest-checkin-container .guest-card-timeline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+    width: 100%;
+    gap: 0.55rem;
+  }
+
+  .guest-checkin-container .guest-card-timeline-item {
+    text-align: left;
+  }
+
+  .guest-checkin-container .guest-card-timeline-item > strong {
+    font-size: 0.72rem;
+  }
+
+  .guest-checkin-container .guest-card-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .guest-checkin-container .guest-card-overview-grid p {
+    min-height: 50px;
+    padding: 0.5rem;
+  }
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed {
+  grid-column: 1 / -1;
+  padding: 0.75rem 1rem;
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed .item-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-title-block {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.9fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-summary {
+  min-width: 0;
+  margin: 0;
+  gap: 0.4rem;
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-summary > span,
+.guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-summary > div {
+  max-width: 100%;
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed .item-actions {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.guest-checkin-container .guest-checkin-card.is-collapsed .item-actions .sort-select {
+  width: 150px;
+  min-width: 150px;
+}
+
+@media (max-width: 900px) {
+  .guest-checkin-container .guest-checkin-card.is-collapsed .item-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.8rem;
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-title-block {
+    grid-template-columns: minmax(150px, 0.75fr) minmax(0, 1.25fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .guest-checkin-container .guest-checkin-card.is-collapsed {
+    padding: 0.65rem;
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .item-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-title-block {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .guest-card-summary .guest-summary-checkin {
+    grid-column: 1 / -1;
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .item-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(4, 36px);
+    width: 100%;
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed.checked-out .item-actions {
+    grid-template-columns: repeat(4, 36px);
+  }
+
+  .guest-checkin-container .guest-checkin-card.is-collapsed .item-actions .sort-select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 .guest-checkin-container .guest-checkin-edit-form {
   display: grid;
   gap: 1rem;

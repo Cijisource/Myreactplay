@@ -1530,7 +1530,12 @@ export default function GuestCheckinManagement() {
       return 0;
     }
 
-    return Math.ceil((endTime - checkInTimestamp) / (1000 * 60 * 60 * 24));
+    const elapsedTime = endTime - checkInTimestamp;
+    if (elapsedTime === 0) {
+      return 0;
+    }
+
+    return Math.max(1, Math.floor(elapsedTime / (1000 * 60 * 60 * 24)));
   };
 
   const getGuestStayDays = (guest: GuestCheckIn): number => {
@@ -1553,10 +1558,6 @@ export default function GuestCheckinManagement() {
     }
 
     return Math.round(baseDailyRent * stayDays * 100) / 100;
-  };
-
-  const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
-    return calculateRentForDays(baseDailyRent, calculateStayDays(checkInTime, checkoutDate));
   };
 
   const buildCheckoutDateTimeIso = (checkoutDate: string): string => {
@@ -1617,20 +1618,13 @@ export default function GuestCheckinManagement() {
       return;
     }
 
-    const calculatedRent = calculateRentForStay(
-      guest.checkInTime,
-      selectedCheckoutDate,
-      guest.rentAmount || 0
-    );
-
     try {
       setSaving(true);
       setError(null);
       setSuccess(null);
 
       await apiService.updateDailyGuestCheckin(guest.dailyStatusId, guest.id, {
-        checkOutTime: buildCheckoutDateTimeIso(selectedCheckoutDate),
-        rentAmount: calculatedRent
+        checkOutTime: buildCheckoutDateTimeIso(selectedCheckoutDate)
       });
 
       setSuccess('Guest checked out successfully');
@@ -2007,7 +2001,7 @@ export default function GuestCheckinManagement() {
           <strong>{consolidatedStats.checkedOutGuests}</strong>
         </div>
         <div className="item-card guest-checkin-stat-card">
-          <span className="guest-stat-label">Total Rent</span>
+          <span className="guest-stat-label">Total Daily Rent</span>
           <strong>₹{consolidatedStats.totalRent.toFixed(2)}</strong>
         </div>
         <div className="item-card guest-checkin-stat-card">
@@ -2137,7 +2131,7 @@ export default function GuestCheckinManagement() {
                   {roomValidationMessage && <span className="guest-checkin-field-error">{roomValidationMessage}</span>}
                 </div>
                 <div className="guest-checkin-field">
-                  <label htmlFor="guest-checkin-rent">Rent amount <span>(₹)</span></label>
+                          <label htmlFor="guest-checkin-rent">Rent for 1 day <span>(₹)</span></label>
                   <input
                     id="guest-checkin-rent"
                     type="number"
@@ -2519,7 +2513,7 @@ export default function GuestCheckinManagement() {
                                 <small>Leave blank if the guest has not checked out.</small>
                               </div>
                               <div className="guest-checkin-edit-field">
-                                <label htmlFor={`edit-guest-rent-${guest.id}`}>Rent amount</label>
+                                <label htmlFor={`edit-guest-rent-${guest.id}`}>Rent for 1 day</label>
                                 <div className="guest-checkin-edit-input-prefix">
                                   <span aria-hidden="true">₹</span>
                                   <input
@@ -2588,37 +2582,35 @@ export default function GuestCheckinManagement() {
                           </div>
 
                           {(guestCardTabs[guest.id] ?? 'overview') === 'overview' ? (
-                            <div style={{ position: 'relative', paddingTop: '0.75rem' }}>
-                              <div style={{ position: 'absolute', top: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.35rem', textAlign: 'right' }}>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>Room</span>
-                                  <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0f172a' }}>{guest.visitingRoomNo || 'N/A'}</span>
+                            <div className="guest-card-details">
+                              <div className="guest-card-detail-header">
+                                <div className="guest-card-room-number">
+                                  <span>ROOM</span>
+                                  <strong>{guest.visitingRoomNo || 'Unassigned'}</strong>
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span className="guest-card-datetime-label">Check-In</span>
-                                  <span className="guest-card-datetime-value">{new Date(guest.checkInTime).toLocaleString()}</span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span className="guest-card-datetime-label">Check-Out</span>
-                                  <span className="guest-card-datetime-value">{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                <div className="guest-card-timeline">
+                                  <div className="guest-card-timeline-item">
+                                    <span>Check-in</span>
+                                    <strong>{new Date(guest.checkInTime).toLocaleString()}</strong>
+                                  </div>
+                                  <div className="guest-card-timeline-item">
+                                    <span>Check-out</span>
+                                    <strong>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</strong>
+                                  </div>
                                 </div>
                               </div>
-                              <div className="guest-card-overview-grid" style={{ paddingTop: '5.2rem' }}>
+                              <div className="guest-card-overview-grid">
                                 <p><strong>Phone</strong><span>{guest.phoneNumber || 'N/A'}</span></p>
                                 <p><strong>Status Date</strong><span>{guest.statusDate ? new Date(guest.statusDate).toLocaleDateString() : 'N/A'}</span></p>
-                                <p><strong>Rent</strong><span>₹{(guest.rentAmount || 0).toFixed(2)}</span></p>
+                                <p><strong>Rent (1 day)</strong><span>₹{(guest.rentAmount || 0).toFixed(2)}</span></p>
                                 <p><strong>Deposit</strong><span>₹{(guest.depositAmount || 0).toFixed(2)}</span></p>
                                 <p><strong>Purpose</strong><span>{guest.purpose || 'N/A'}</span></p>
-                                <p className="guest-card-checkout-row">
-                                  <strong>Check-Out</strong>
-                                  <span>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                <p className="guest-card-accumulated-rent">
+                                  <strong>Accumulated Rent</strong>
+                                  <span>
+                                    ₹{calculateRentForDays(guest.rentAmount || 0, stayDays).toFixed(2)} through {isCheckedOut ? 'checkout' : 'now'} ({stayDays} day{stayDays === 1 ? '' : 's'})
+                                  </span>
                                 </p>
-                                {!isCheckedOut && (
-                                  <p>
-                                    <strong>Auto Rent</strong>
-                                    <span>₹{calculateRentForDays(guest.rentAmount || 0, stayDays).toFixed(2)} through now ({stayDays} 24-hour period(s))</span>
-                                  </p>
-                                )}
                               </div>
                             </div>
                           ) : (
