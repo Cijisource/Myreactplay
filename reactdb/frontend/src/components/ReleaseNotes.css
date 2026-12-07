@@ -37,6 +37,50 @@
   text-transform: uppercase;
 }
 
+.release-notes-build-info {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.release-notes-build-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.release-notes-build-item > span {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.release-notes-build-item > strong {
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.release-notes-build-item > small {
+  color: #718096;
+  font-size: 11px;
+}
+
+.release-notes-build-item > code {
+  overflow-wrap: anywhere;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .release-notes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -79,5 +123,9 @@
 
   .release-notes-release-heading {
     align-items: center;
+  }
+
+  .release-notes-build-info {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

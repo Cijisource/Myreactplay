@@ -1802,6 +1802,13 @@ export default function GuestCheckinManagement() {
       setError('Valid deposit amount is required');
       return;
     }
+    if (
+      editFormData.checkOutDate &&
+      parseDateOnly(editFormData.checkOutDate) < parseDateOnly(editFormData.checkInDate)
+    ) {
+      setError('Check-out date cannot be earlier than check-in date');
+      return;
+    }
 
     try {
       setSaving(true);
@@ -1816,7 +1823,7 @@ export default function GuestCheckinManagement() {
         rentAmount: parsedRent,
         depositAmount: parsedDeposit,
         checkInTime: buildCheckInTimestamp(editFormData.checkInDate, new Date(guest.checkInTime)),
-        checkOutTime: editFormData.checkOutDate ? buildCheckoutDateTimeIso(editFormData.checkOutDate) : undefined
+        checkOutTime: editFormData.checkOutDate ? buildCheckoutDateTimeIso(editFormData.checkOutDate) : null
       });
 
       setSuccess('Guest check-in updated successfully');
@@ -2419,87 +2426,141 @@ export default function GuestCheckinManagement() {
                   {!isCollapsed && (
                     <div className="guest-card-content">
                       {editingGuest?.id === guest.id && editFormData ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
-                          <h4 style={{ margin: 0 }}>Edit Guest Check-In</h4>
-                          <label style={{ fontWeight: 500, fontSize: '0.85rem' }}>Check-In Date</label>
-                          <input
-                            type="date"
-                            value={editFormData.checkInDate}
-                            max={formatDateForInput(new Date())}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkInDate: e.target.value } : prev)}
-                          />
-                          <input
-                            type="text"
-                            placeholder="Guest Name *"
-                            value={editFormData.guestName}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, guestName: e.target.value } : prev)}
-                          />
-                          <input
-                            type="text"
-                            placeholder="Phone Number"
-                            value={editFormData.phoneNumber}
-                            maxLength={10}
-                            inputMode="numeric"
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, phoneNumber: normalizePhoneDigits(e.target.value) } : prev)}
-                          />
-                          <select
-                            value={editFormData.visitingRoomNo}
-                            onChange={(e) => {
-                              const matchedRoom = rooms.find(r => r.number.trim() === e.target.value.trim());
-                              setEditFormData(prev => prev ? {
-                                ...prev,
-                                visitingRoomNo: e.target.value,
-                                rentAmount: matchedRoom ? String(matchedRoom.rent ?? prev.rentAmount) : prev.rentAmount
-                              } : prev);
-                            }}
-                          >
-                            <option value="">Select Visiting Room</option>
-                            {rooms.map((room) => (
-                              <option key={room.id} value={room.number.trim()}>Room {room.number} (Rent: {room.rent})</option>
-                            ))}
-                          </select>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            placeholder="Rent Amount"
-                            value={editFormData.rentAmount}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, rentAmount: e.target.value } : prev)}
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            placeholder="Deposit Amount"
-                            value={editFormData.depositAmount}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, depositAmount: e.target.value } : prev)}
-                          />
-                          <textarea
-                            placeholder="Purpose"
-                            rows={2}
-                            value={editFormData.purpose}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, purpose: e.target.value } : prev)}
-                          />
-                          <label style={{ fontWeight: 500, fontSize: '0.85rem' }}>Check-Out Date (optional)</label>
-                          <input
-                            type="date"
-                            value={editFormData.checkOutDate}
-                            min={editFormData.checkInDate}
-                            max={formatDateForInput(new Date())}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkOutDate: e.target.value } : prev)}
-                          />
-                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <div className="guest-checkin-edit-form">
+                          <div className="guest-checkin-edit-header">
+                            <div>
+                              <span className="guest-checkin-edit-eyebrow">Guest record</span>
+                              <h4>Edit check-in details</h4>
+                              <p>Update the guest information, stay dates, and charges.</p>
+                            </div>
+                            <span className="guest-checkin-edit-badge">Editing</span>
+                          </div>
+
+                          <fieldset className="guest-checkin-edit-section">
+                            <legend>Guest information</legend>
+                            <div className="guest-checkin-edit-grid">
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-name-${guest.id}`}>Guest name <span>*</span></label>
+                                <input
+                                  id={`edit-guest-name-${guest.id}`}
+                                  type="text"
+                                  autoComplete="name"
+                                  value={editFormData.guestName}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, guestName: e.target.value } : prev)}
+                                />
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-phone-${guest.id}`}>Phone number <span>*</span></label>
+                                <input
+                                  id={`edit-guest-phone-${guest.id}`}
+                                  type="tel"
+                                  value={editFormData.phoneNumber}
+                                  maxLength={10}
+                                  inputMode="numeric"
+                                  autoComplete="tel"
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, phoneNumber: normalizePhoneDigits(e.target.value) } : prev)}
+                                />
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-room-${guest.id}`}>Visiting room</label>
+                                <select
+                                  id={`edit-guest-room-${guest.id}`}
+                                  value={editFormData.visitingRoomNo}
+                                  onChange={(e) => {
+                                    const matchedRoom = rooms.find(r => r.number.trim() === e.target.value.trim());
+                                    setEditFormData(prev => prev ? {
+                                      ...prev,
+                                      visitingRoomNo: e.target.value,
+                                      rentAmount: matchedRoom ? String(matchedRoom.rent ?? prev.rentAmount) : prev.rentAmount
+                                    } : prev);
+                                  }}
+                                >
+                                  <option value="">Select a room</option>
+                                  {rooms.map((room) => (
+                                    <option key={room.id} value={room.number.trim()}>Room {room.number} (Rent: {room.rent})</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="guest-checkin-edit-field guest-checkin-edit-field-wide">
+                                <label htmlFor={`edit-guest-purpose-${guest.id}`}>Purpose of visit <span>*</span></label>
+                                <textarea
+                                  id={`edit-guest-purpose-${guest.id}`}
+                                  rows={3}
+                                  value={editFormData.purpose}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, purpose: e.target.value } : prev)}
+                                />
+                              </div>
+                            </div>
+                          </fieldset>
+
+                          <fieldset className="guest-checkin-edit-section">
+                            <legend>Stay dates &amp; charges</legend>
+                            <div className="guest-checkin-edit-grid">
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-checkin-${guest.id}`}>Check-in date <span>*</span></label>
+                                <input
+                                  id={`edit-guest-checkin-${guest.id}`}
+                                  type="date"
+                                  value={editFormData.checkInDate}
+                                  max={formatDateForInput(new Date())}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkInDate: e.target.value } : prev)}
+                                />
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-checkout-${guest.id}`}>Check-out date <span className="optional">(optional)</span></label>
+                                <input
+                                  id={`edit-guest-checkout-${guest.id}`}
+                                  type="date"
+                                  value={editFormData.checkOutDate}
+                                  min={editFormData.checkInDate}
+                                  max={formatDateForInput(new Date())}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkOutDate: e.target.value } : prev)}
+                                />
+                                <small>Leave blank if the guest has not checked out.</small>
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-rent-${guest.id}`}>Rent amount</label>
+                                <div className="guest-checkin-edit-input-prefix">
+                                  <span aria-hidden="true">₹</span>
+                                  <input
+                                    id={`edit-guest-rent-${guest.id}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={editFormData.rentAmount}
+                                    onChange={(e) => setEditFormData(prev => prev ? { ...prev, rentAmount: e.target.value } : prev)}
+                                  />
+                                </div>
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-deposit-${guest.id}`}>Deposit amount</label>
+                                <div className="guest-checkin-edit-input-prefix">
+                                  <span aria-hidden="true">₹</span>
+                                  <input
+                                    id={`edit-guest-deposit-${guest.id}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={editFormData.depositAmount}
+                                    onChange={(e) => setEditFormData(prev => prev ? { ...prev, depositAmount: e.target.value } : prev)}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </fieldset>
+
+                          <div className="guest-checkin-edit-actions">
                             <button
                               type="button"
-                              className="btn btn-sm btn-success"
+                              className="btn btn-success"
                               onClick={() => handleUpdateCheckin(guest)}
                               disabled={saving}
                             >
-                              {saving ? 'Saving...' : 'Save Changes'}
+                              {saving ? 'Saving changes...' : 'Save changes'}
                             </button>
                             <button
                               type="button"
-                              className="btn btn-sm btn-secondary"
+                              className="btn btn-secondary"
                               onClick={cancelEditGuest}
                               disabled={saving}
                             >

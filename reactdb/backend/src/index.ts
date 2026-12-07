@@ -2087,6 +2087,116 @@ app.post('/api/chat/messages', verifyToken, (req: Request, res: Response) => {
   });
 });
 
+app.put('/api/chat/messages/:messageId', verifyToken, async (req: Request, res: Response) => {
+  const messageId = Number(req.params.messageId);
+  const userId = Number((req as any).user?.id);
+  const messageText = typeof req.body?.message === 'string' ? req.body.message.trim() : null;
+
+  if (!Number.isSafeInteger(messageId) || messageId < 1 || messageId > 2147483647) {
+    return res.status(400).json({ error: 'Message ID is invalid.' });
+  }
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(401).json({ error: 'User session is invalid.' });
+  }
+  if (messageText === null) {
+    return res.status(400).json({ error: 'Message text is required.' });
+  }
+  if (messageText.length > 4000) {
+    return res.status(400).json({ error: 'Messages cannot exceed 4,000 characters.' });
+  }
+
+  try {
+    const existing = await getPool().request()
+      .input('messageId', sql.Int, messageId)
+      .query(`
+        SELECT
+          UserId AS userId,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.ChatMessageMedia WHERE MessageId = @messageId
+          ) THEN 1 ELSE 0 END AS hasMedia
+        FROM dbo.ChatMessages
+        WHERE Id = @messageId
+      `);
+
+    if (!existing.recordset.length) {
+      return res.status(404).json({ error: 'Chat message not found.' });
+    }
+    if (Number(existing.recordset[0].userId) !== userId) {
+      return res.status(403).json({ error: 'You can only edit your own messages.' });
+    }
+    if (!messageText && !existing.recordset[0].hasMedia) {
+      return res.status(400).json({ error: 'A message must contain text or an attachment.' });
+    }
+
+    await getPool().request()
+      .input('messageId', sql.Int, messageId)
+      .input('userId', sql.Int, userId)
+      .input('messageText', sql.NVarChar(4000), messageText || null)
+      .query(`
+        UPDATE dbo.ChatMessages
+        SET MessageText = @messageText
+        WHERE Id = @messageId AND UserId = @userId
+      `);
+
+    return res.json({ id: messageId, message: messageText || null });
+  } catch (error) {
+    console.error('[Chat] Failed to update message:', error);
+    return res.status(500).json({ error: 'Failed to update chat message.' });
+  }
+});
+
+app.delete('/api/chat/messages/:messageId', verifyToken, async (req: Request, res: Response) => {
+  const messageId = Number(req.params.messageId);
+  const userId = Number((req as any).user?.id);
+
+  if (!Number.isSafeInteger(messageId) || messageId < 1 || messageId > 2147483647) {
+    return res.status(400).json({ error: 'Message ID is invalid.' });
+  }
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(401).json({ error: 'User session is invalid.' });
+  }
+
+  const transaction = new sql.Transaction(getPool());
+  try {
+    await transaction.begin();
+    const existing = await new sql.Request(transaction)
+      .input('messageId', sql.Int, messageId)
+      .query(`
+        SELECT UserId AS userId
+        FROM dbo.ChatMessages WITH (UPDLOCK, HOLDLOCK)
+        WHERE Id = @messageId
+      `);
+
+    if (!existing.recordset.length) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Chat message not found.' });
+    }
+    if (Number(existing.recordset[0].userId) !== userId) {
+      await transaction.rollback();
+      return res.status(403).json({ error: 'You can only delete your own messages.' });
+    }
+
+    await new sql.Request(transaction)
+      .input('messageId', sql.Int, messageId)
+      .query('UPDATE dbo.ChatMessages SET ParentMessageId = NULL WHERE ParentMessageId = @messageId');
+    await new sql.Request(transaction)
+      .input('messageId', sql.Int, messageId)
+      .input('userId', sql.Int, userId)
+      .query('DELETE FROM dbo.ChatMessages WHERE Id = @messageId AND UserId = @userId');
+
+    await transaction.commit();
+    return res.json({ id: messageId, deleted: true });
+  } catch (error) {
+    try {
+      await transaction.rollback();
+    } catch (rollbackError) {
+      console.error('[Chat] Failed to rollback message deletion:', rollbackError);
+    }
+    console.error('[Chat] Failed to delete message:', error);
+    return res.status(500).json({ error: 'Failed to delete chat message.' });
+  }
+});
+
 const CHAT_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 
 app.post('/api/chat/messages/:messageId/reactions', verifyToken, async (req: Request, res: Response) => {

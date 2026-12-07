@@ -1,4 +1,7 @@
 import './ReleaseNotes.css';
+import frontendPackage from '../../package.json';
+
+const appVersion = frontendPackage.version.split('.').slice(0, 2).join('.');
 
 const releaseUpdates = [
   {
@@ -49,6 +52,22 @@ function ReleaseNotes() {
             <h3 id="release-notes-title">A smoother day-to-day experience</h3>
           </div>
           <span className="release-notes-badge">Latest</span>
+        </div>
+
+        <div className="release-notes-build-info" aria-label="Release version and Docker images">
+          <div className="release-notes-build-item">
+            <span>App version</span>
+            <strong>v{appVersion}</strong>
+            <small>Major.minor</small>
+          </div>
+          <div className="release-notes-build-item">
+            <span>Frontend Docker image · Compose tag</span>
+            <code>555cijaiz555/rfront:v8</code>
+          </div>
+          <div className="release-notes-build-item">
+            <span>Backend Docker image · Compose tag</span>
+            <code>555cijaiz555/rback:v8</code>
+          </div>
         </div>
 
         <div className="release-notes-grid">

@@ -510,6 +510,10 @@ export const apiService = {
       (responseText) => JSON.parse(responseText),
       onProgress
     ),
+  updateChatMessage: (messageId: number, message: string) =>
+    api.put(`/chat/messages/${messageId}`, { message }),
+  deleteChatMessage: (messageId: number) =>
+    api.delete(`/chat/messages/${messageId}`),
   toggleChatMessageReaction: (messageId: number, emoji: string) =>
     api.post(`/chat/messages/${messageId}/reactions`, { emoji }),
   getChatMedia: (mediaId: number) => api.get(`/chat/media/${mediaId}`, { responseType: 'blob' }),
@@ -733,7 +737,7 @@ export const apiService = {
       rentAmount?: number;
       depositAmount?: number;
       checkInTime?: string;
-      checkOutTime?: string;
+      checkOutTime?: string | null;
       proofUrl?: string;
       photoUrl?: string;
     }

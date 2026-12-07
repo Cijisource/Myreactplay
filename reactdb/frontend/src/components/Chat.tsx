@@ -98,6 +98,9 @@ function Chat({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [reactionPickerMessageId, setReactionPickerMessageId] = useState<number | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
+  const [editMessageText, setEditMessageText] = useState('');
+  const [pendingMessageActionId, setPendingMessageActionId] = useState<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [mediaUrls, setMediaUrls] = useState<Record<number, string>>({});
   const [imagePreview, setImagePreview] = useState<{ url: string; fileName: string } | null>(null);
@@ -500,6 +503,74 @@ function Chat({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const startEditingMessage = (message: ChatMessage) => {
+    setEditingMessageId(message.id);
+    setEditMessageText(message.message || '');
+    setReactionPickerMessageId(null);
+    setError(null);
+  };
+
+  const cancelEditingMessage = () => {
+    setEditingMessageId(null);
+    setEditMessageText('');
+  };
+
+  const saveEditedMessage = async (event: FormEvent<HTMLFormElement>, message: ChatMessage) => {
+    event.preventDefault();
+    const updatedText = editMessageText.trim();
+    if (pendingMessageActionId !== null) return;
+    if (!updatedText && message.media.length === 0) {
+      setError('A message must contain text or an attachment.');
+      return;
+    }
+
+    setPendingMessageActionId(message.id);
+    setError(null);
+    try {
+      const response = await apiService.updateChatMessage(message.id, updatedText);
+      const savedText: string | null = response.data.message;
+      const updateMessage = (currentMessage: ChatMessage): ChatMessage => ({
+        ...currentMessage,
+        message: currentMessage.id === message.id ? savedText : currentMessage.message,
+        replyTo: currentMessage.replyTo?.id === message.id
+          ? { ...currentMessage.replyTo, message: savedText }
+          : currentMessage.replyTo
+      });
+      setMessages((currentMessages) => currentMessages.map(updateMessage));
+      setSearchResults((currentResults) => currentResults?.map(updateMessage) ?? null);
+      cancelEditingMessage();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Unable to edit your message.');
+    } finally {
+      setPendingMessageActionId(null);
+    }
+  };
+
+  const deleteMessage = async (message: ChatMessage) => {
+    if (pendingMessageActionId !== null) return;
+    if (!window.confirm('Delete this message? This action cannot be undone.')) return;
+
+    setPendingMessageActionId(message.id);
+    setError(null);
+    try {
+      await apiService.deleteChatMessage(message.id);
+      const removeMessage = (currentMessages: ChatMessage[]) => currentMessages
+        .filter((currentMessage) => currentMessage.id !== message.id)
+        .map((currentMessage) => currentMessage.replyTo?.id === message.id
+          ? { ...currentMessage, replyTo: null }
+          : currentMessage);
+      setMessages(removeMessage);
+      setSearchResults((currentResults) => currentResults === null ? null : removeMessage(currentResults));
+      if (replyTo?.id === message.id) setReplyTo(null);
+      if (editingMessageId === message.id) cancelEditingMessage();
+      setReactionPickerMessageId((currentId) => currentId === message.id ? null : currentId);
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'Unable to delete your message.');
+    } finally {
+      setPendingMessageActionId(null);
+    }
+  };
+
   return (
     <section className="chat-page">
       <header className="chat-header">
@@ -816,7 +887,44 @@ function Chat({ onClose }: { onClose: () => void }) {
                       <span>{message.replyTo.message || 'Attachment'}</span>
                     </blockquote>
                   )}
-                  {message.message && <p className="chat-message-text">{message.message}</p>}
+                  {editingMessageId === message.id ? (
+                    <form className="chat-edit-form" onSubmit={(event) => void saveEditedMessage(event, message)}>
+                      <label className="chat-visually-hidden" htmlFor={`chat-edit-message-${message.id}`}>
+                        Edit message
+                      </label>
+                      <textarea
+                        id={`chat-edit-message-${message.id}`}
+                        value={editMessageText}
+                        onChange={(event) => setEditMessageText(event.target.value)}
+                        maxLength={4000}
+                        rows={3}
+                        autoFocus
+                        disabled={pendingMessageActionId === message.id}
+                      />
+                      <div className="chat-edit-message-footer">
+                        <span>{editMessageText.length}/4,000</span>
+                        <div>
+                          <button
+                            type="button"
+                            className="chat-message-action"
+                            onClick={cancelEditingMessage}
+                            disabled={pendingMessageActionId === message.id}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            className="chat-edit-save"
+                            disabled={pendingMessageActionId === message.id}
+                          >
+                            {pendingMessageActionId === message.id ? 'Saving…' : 'Save'}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  ) : (
+                    message.message && <p className="chat-message-text">{message.message}</p>
+                  )}
                   {message.media.length > 0 && (
                     <div className="chat-attachments">
                       {message.media.map((media) => {
@@ -874,6 +982,28 @@ function Chat({ onClose }: { onClose: () => void }) {
                     >
                       Reply
                     </button>
+                    {ownMessage && editingMessageId !== message.id && (
+                    <>
+                      <button
+                        type="button"
+                        className="chat-message-action"
+                        onClick={() => startEditingMessage(message)}
+                        disabled={pendingMessageActionId !== null}
+                        aria-label="Edit message"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-message-action chat-message-delete"
+                        onClick={() => void deleteMessage(message)}
+                        disabled={pendingMessageActionId !== null}
+                        aria-label="Delete message"
+                      >
+                        {pendingMessageActionId === message.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    </>
+                    )}
                     {message.reactions.map((reaction) => (
                       <button
                         type="button"
