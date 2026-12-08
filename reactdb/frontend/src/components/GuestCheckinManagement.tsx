@@ -344,6 +344,14 @@ const mergeGuestHistory = (
   );
 };
 
+const normalizeGuestRoomNumber = (value: string | null | undefined): string =>
+  String(value || '')
+    .trim()
+    .replace(/^room\s+/i, '')
+    .replace(/\s+\d+\/\d+\s*$/, '')
+    .trim()
+    .toLowerCase();
+
 const getDateInputValue = (date: Date): string => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -619,7 +627,20 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
   );
 }
 
-export default function GuestCheckinManagement() {
+interface GuestCheckinRoomSelectionRequest {
+  roomNumber: string;
+  requestId: number;
+}
+
+interface GuestCheckinManagementProps {
+  roomSelectionRequest?: GuestCheckinRoomSelectionRequest | null;
+  onRoomSelectionRequestHandled?: (requestId: number) => void;
+}
+
+export default function GuestCheckinManagement({
+  roomSelectionRequest,
+  onRoomSelectionRequestHandled
+}: GuestCheckinManagementProps = {}) {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('admin');
 
@@ -662,6 +683,7 @@ export default function GuestCheckinManagement() {
   const [success, setSuccess] = useState<string | null>(null);
   const [checkoutDates, setCheckoutDates] = useState<Record<number, string>>({});
   const [phoneFilter, setPhoneFilter] = useState('');
+  const [roomFilter, setRoomFilter] = useState('');
   const [guestSearchResults, setGuestSearchResults] = useState<{
     query: string;
     guests: GuestCheckIn[];
@@ -957,14 +979,31 @@ export default function GuestCheckinManagement() {
 
   const filteredGuestCheckins = useMemo(() => {
     const trimmedFilter = phoneFilter.trim().toLowerCase();
-    if (!trimmedFilter) {
-      return guestCheckins;
+    const trimmedRoomFilter = normalizeGuestRoomNumber(roomFilter);
+    let roomFiltered = guestCheckins;
+
+    if (trimmedRoomFilter) {
+      roomFiltered = roomFiltered.filter((guest) =>
+        normalizeGuestRoomNumber(guest.visitingRoomNo) === trimmedRoomFilter
+      );
     }
 
-    return guestSearchResults?.query.toLowerCase() === trimmedFilter
+    if (!trimmedFilter) {
+      return roomFiltered;
+    }
+
+    const phoneFiltered = guestSearchResults?.query.toLowerCase() === trimmedFilter
       ? guestSearchResults.guests
       : [];
-  }, [guestCheckins, guestSearchResults, phoneFilter]);
+
+    if (!trimmedRoomFilter) {
+      return phoneFiltered;
+    }
+
+    return phoneFiltered.filter((guest) =>
+      normalizeGuestRoomNumber(guest.visitingRoomNo) === trimmedRoomFilter
+    );
+  }, [guestCheckins, guestSearchResults, phoneFilter, roomFilter]);
 
   const orderedGuestCheckins = useMemo(
     () => [...filteredGuestCheckins].sort(
@@ -994,7 +1033,7 @@ export default function GuestCheckinManagement() {
 
   useEffect(() => {
     setVisibleGuestCount(GUEST_CHECKIN_PAGE_SIZE);
-  }, [viewMode, selectedDate, phoneFilter]);
+  }, [viewMode, selectedDate, phoneFilter, roomFilter]);
 
   const fetchStatuses = async () => {
     try {
@@ -1228,6 +1267,25 @@ export default function GuestCheckinManagement() {
     fetchStatuses();
     fetchRooms();
   }, []);
+
+  useEffect(() => {
+    if (!roomSelectionRequest) {
+      return;
+    }
+
+    const normalizedRoom = String(roomSelectionRequest.roomNumber || '').trim();
+    if (!normalizedRoom) {
+      onRoomSelectionRequestHandled?.(roomSelectionRequest.requestId);
+      return;
+    }
+
+    setPhoneFilter('');
+    setRoomFilter(normalizedRoom);
+    setViewMode('yearly');
+    setSelectedDate(`${new Date().getFullYear()}-01-01`);
+    setCheckedOutGroupCollapsed(false);
+    onRoomSelectionRequestHandled?.(roomSelectionRequest.requestId);
+  }, [roomSelectionRequest, onRoomSelectionRequestHandled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1946,6 +2004,15 @@ export default function GuestCheckinManagement() {
                 Clear
               </button>
             )}
+            {roomFilter && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setRoomFilter('')}
+              >
+                Clear Room {roomFilter}
+              </button>
+            )}
           </div>
         </div>
 
@@ -1980,8 +2047,8 @@ export default function GuestCheckinManagement() {
             {viewMode === 'yearly' && `Yearly consolidated view for ${selectedDate.slice(0, 4)}`}
           </p>
           <p>
-            {phoneFilter.trim()
-              ? `Showing ${filteredGuestCheckins.length} guest check-in${filteredGuestCheckins.length === 1 ? '' : 's'} matching ${phoneFilter} across all periods`
+            {phoneFilter.trim() || roomFilter.trim()
+              ? `Showing ${filteredGuestCheckins.length} guest check-in${filteredGuestCheckins.length === 1 ? '' : 's'}${roomFilter.trim() ? ` in Room ${roomFilter}` : ''}${phoneFilter.trim() ? ` matching ${phoneFilter}` : ''} across all periods`
               : `Showing ${Math.min(guestCheckins.length, consolidatedStats.totalGuests)} of ${consolidatedStats.totalGuests} guest check-in${consolidatedStats.totalGuests === 1 ? '' : 's'}`}
           </p>
         </div>
@@ -2263,7 +2330,7 @@ export default function GuestCheckinManagement() {
           <div className="items-grid guest-checkin-list-grid">
             {visibleActiveGuestCheckins.length > 0 && (
               <h3 className="guest-checkin-group-heading active-guests-heading">
-                Active Guests ({phoneFilter.trim() ? activeGuestCheckins.length : consolidatedStats.activeGuests})
+                Active Guests ({phoneFilter.trim() || roomFilter.trim() ? activeGuestCheckins.length : consolidatedStats.activeGuests})
               </h3>
             )}
             {[...visibleActiveGuestCheckins, ...visibleCheckedOutGuestCheckins].map((guest, index) => {
@@ -2602,42 +2669,22 @@ export default function GuestCheckinManagement() {
                               <div className="guest-card-overview-grid">
                                 <p><strong>Phone</strong><span>{guest.phoneNumber || 'N/A'}</span></p>
                                 <p><strong>Status Date</strong><span>{guest.statusDate ? new Date(guest.statusDate).toLocaleDateString() : 'N/A'}</span></p>
-                                <p><strong>Rent (1 day)</strong><span>₹{(guest.rentAmount || 0).toFixed(2)}</span></p>
-                                <p><strong>Deposit</strong><span>₹{(guest.depositAmount || 0).toFixed(2)}</span></p>
-                                <p><strong>Purpose</strong><span>{guest.purpose || 'N/A'}</span></p>
-                                <p className="guest-card-accumulated-rent">
-                                  <strong>Accumulated Rent</strong>
-                                  <span>
-                                    ₹{calculateRentForDays(guest.rentAmount || 0, stayDays).toFixed(2)} through {isCheckedOut ? 'checkout' : 'now'} ({stayDays} day{stayDays === 1 ? '' : 's'})
-                                  </span>
-                                </p>
                               </div>
                             </div>
                           ) : (
-                            <div className="guest-card-documents-panel">
-                              <GuestFileUploadSection
-                                guest={guest}
-                                uploading={!!uploadingFiles[guest.id]}
-                                uploadProgress={uploadProgressByGuest[guest.id] || 0}
-                                onUpload={handleUploadFiles}
-                              />
+                            <div className="guest-card-documents">
+                              <p>No document details available.</p>
                             </div>
                           )}
                         </>
                       )}
                     </div>
                   )}
-                    </div>
-                  )}
+                </div>
+              )}
                 </Fragment>
               );
             })}
-            {(visibleGuestCheckins.length < orderedGuestCheckins.length
-              || (hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim())) && (
-              <div ref={loadMoreGuestsRef} className="guest-checkin-load-more" role="status" aria-live="polite">
-                {loadingMoreGuestCheckins ? 'Loading more guest check-ins…' : 'Scroll to load more guest check-ins'}
-              </div>
-            )}
           </div>
         )}
       </div>

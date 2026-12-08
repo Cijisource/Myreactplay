@@ -141,6 +141,11 @@ type TenantCreateRequest = {
   requestId: number;
 };
 
+type GuestCheckinRoomRequest = {
+  roomNumber: string;
+  requestId: number;
+};
+
 function AppContent() {
   const [currentPage, setCurrentPage] = useState<Page>('home');
   const currentPageRef = useRef<Page>('home');
@@ -148,6 +153,8 @@ function AppContent() {
   const [tenantSearchRequest, setTenantSearchRequest] = useState<TenantSearchRequest | null>(null);
   const [tenantCreateRequest, setTenantCreateRequest] = useState<TenantCreateRequest | null>(null);
   const tenantCreateRequestIdRef = useRef(0);
+  const [guestCheckinRoomRequest, setGuestCheckinRoomRequest] = useState<GuestCheckinRoomRequest | null>(null);
+  const guestCheckinRoomRequestIdRef = useRef(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(() => getGroupKeyForPage('home'));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -176,6 +183,25 @@ function AppContent() {
     });
     navigateToPage('tenants');
     setActiveGroupKey(getGroupKeyForPage('tenants'));
+    setMobileMenuOpen(false);
+    setUserMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openGuestCheckinForRoom = (roomNumber: string) => {
+    const normalizedRoomNumber = String(roomNumber || '')
+      .trim()
+      .replace(/\s+\d+\/\d+\s*$/, '')
+      .replace(/^room\s+/i, '')
+      .trim();
+
+    guestCheckinRoomRequestIdRef.current += 1;
+    setGuestCheckinRoomRequest({
+      roomNumber: normalizedRoomNumber,
+      requestId: guestCheckinRoomRequestIdRef.current
+    });
+    navigateToPage('guest-checkin');
+    setActiveGroupKey(getGroupKeyForPage('guest-checkin'));
     setMobileMenuOpen(false);
     setUserMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -463,7 +489,10 @@ function AppContent() {
     if (currentPage === 'occupancy') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.occupancy}>
-          <RoomOccupancy onAddTenantForRoom={openTenantFormForRoom} />
+          <RoomOccupancy
+            onAddTenantForRoom={openTenantFormForRoom}
+            onShowTemporaryGuestForRoom={openGuestCheckinForRoom}
+          />
         </ProtectedRoute>
       );
     }
@@ -551,7 +580,14 @@ function AppContent() {
     if (currentPage === 'guest-checkin') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES['guest-checkin']}>
-          <GuestCheckinManagement />
+          <GuestCheckinManagement
+            roomSelectionRequest={guestCheckinRoomRequest}
+            onRoomSelectionRequestHandled={(requestId) => {
+              setGuestCheckinRoomRequest((currentRequest) =>
+                currentRequest?.requestId === requestId ? null : currentRequest
+              );
+            }}
+          />
         </ProtectedRoute>
       );
     }
@@ -704,51 +740,28 @@ function AppContent() {
                 <button 
                   className="dropdown-logout-btn"
                   onClick={() => {
-                    setUserMenuOpen(false);
                     logout();
                   }}
                 >
-                  Sign Out
+                  Logout
                 </button>
               </div>
             )}
           </div>
         </div>
       </div>
-      
-      <div className={currentPage === 'home' ? 'main-content' : 'main-content with-top-space'}>
+
+      <main className="main-content">
         {renderPage()}
-      </div>
-      {currentPage !== 'chat' && (
-        <button
-          className="floating-chat-launcher"
-          type="button"
-          aria-label="Open team chat"
-          title="Open team chat"
-          onClick={() => {
-            navigateToPage('chat');
-            setMobileMenuOpen(false);
-            setUserMenuOpen(false);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" />
-            <path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" />
-          </svg>
-          <span className="floating-chat-tooltip" aria-hidden="true">Team chat</span>
-        </button>
-      )}
+      </main>
     </>
   );
 }
 
-function App() {
+export default function App() {
   return (
     <AuthProvider>
       <AppContent />
     </AuthProvider>
   );
 }
-
-export default App;

@@ -2854,6 +2854,29 @@
 .shop-cell {
   background-color: #fde68a;
   border-radius: 4px;
+}
+
+.room-number-payment-button {
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  padding: 2px 4px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.room-number-payment-button:hover {
+  color: #1d4ed8;
+}
+
+.room-number-payment-button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
   color: #92400e;
 }
 
@@ -3473,17 +3496,8 @@
   }
 
   .current-month-status-card .current-month-table.compact-grid th:nth-child(9),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(9),
   .current-month-status-card .current-month-table.compact-grid td:nth-child(9) {
-    width: 7%;
-  }
-
-  .current-month-status-card .current-month-table.compact-grid th:nth-child(11),
-  .current-month-status-card .current-month-table.compact-grid td:nth-child(11) {
-    width: 6%;
-  }
-
-  .current-month-status-card .current-month-table.compact-grid th:nth-child(12),
-  .current-month-status-card .current-month-table.compact-grid td:nth-child(12) {
-    width: 9%;
+    width: 8%;
   }
 }
