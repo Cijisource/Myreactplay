@@ -1493,6 +1493,7 @@ export default function GuestCheckinManagement({
       const initialFormFiles: Array<{ field: GuestCheckinFileField; file: File }> = [];
       if (formFiles.proof) initialFormFiles.push({ field: 'proof', file: formFiles.proof });
       if (formFiles.photo) initialFormFiles.push({ field: 'photo', file: formFiles.photo });
+      let initialUploadError: string | null = null;
 
       if (initialFormFiles.length > 0 && created.data?.id) {
         setCreateUploadProgress(0);
@@ -1504,7 +1505,8 @@ export default function GuestCheckinManagement({
             setCreateUploadProgress
           );
         } catch (uploadErr) {
-          console.warn('File upload failed after check-in creation:', uploadErr);
+          initialUploadError = getErrorMessage(uploadErr, 'Document upload failed');
+          console.error('File upload failed after check-in creation:', uploadErr);
         }
       }
 
@@ -1523,6 +1525,9 @@ export default function GuestCheckinManagement({
       setSuccess('Guest check-in recorded successfully');
       await fetchGuestCheckins(statusId);
       await refreshGuestSearchResults();
+      if (initialUploadError) {
+        setError(`Guest check-in was recorded, but document upload failed: ${initialUploadError}. You can retry from the Documents tab.`);
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to create guest check-in'));
     } finally {
@@ -1754,28 +1759,10 @@ export default function GuestCheckinManagement({
       return;
     }
 
-    const totalBytes = files.reduce((sum, item) => sum + (item.file.size || 0), 0) || files.length;
-    const progressByField: Partial<Record<GuestCheckinFileField, number>> = {};
-
-    const updateAggregateProgress = () => {
-      const uploadedBytes = files.reduce((sum, item) => {
-        const fieldProgress = Math.max(0, Math.min(100, progressByField[item.field] || 0));
-        return sum + (fieldProgress / 100) * (item.file.size || 1);
-      }, 0);
-      const progress = Math.round((uploadedBytes / totalBytes) * 100);
-      onProgress(Math.max(0, Math.min(100, progress)));
-    };
-
+    const formData = new FormData();
+    files.forEach(({ field, file }) => formData.append(field, file));
     onProgress(0);
-    await Promise.all(
-      files.map(({ field, file }) =>
-        apiService.uploadGuestCheckinFile(statusId, guestId, field, file, (progress) => {
-          progressByField[field] = progress;
-          updateAggregateProgress();
-        })
-      )
-    );
-    onProgress(100);
+    await apiService.uploadGuestCheckinFiles(statusId, guestId, formData, onProgress);
   };
 
   const handleUploadFiles = async (guest: GuestCheckIn, files: Partial<Record<GuestCheckinFileField, File | null>>) => {
@@ -2610,6 +2597,13 @@ export default function GuestCheckinManagement({
                             </div>
                           </fieldset>
 
+                          <GuestFileUploadSection
+                            guest={guest}
+                            uploading={Boolean(uploadingFiles[guest.id])}
+                            uploadProgress={uploadProgressByGuest[guest.id] ?? 0}
+                            onUpload={handleUploadFiles}
+                          />
+
                           <div className="guest-checkin-edit-actions">
                             <button
                               type="button"
@@ -2673,7 +2667,12 @@ export default function GuestCheckinManagement({
                             </div>
                           ) : (
                             <div className="guest-card-documents">
-                              <p>No document details available.</p>
+                              <GuestFileUploadSection
+                                guest={guest}
+                                uploading={Boolean(uploadingFiles[guest.id])}
+                                uploadProgress={uploadProgressByGuest[guest.id] ?? 0}
+                                onUpload={handleUploadFiles}
+                              />
                             </div>
                           )}
                         </>
@@ -2685,6 +2684,27 @@ export default function GuestCheckinManagement({
                 </Fragment>
               );
             })}
+            {(visibleGuestCount < orderedGuestCheckins.length ||
+              (hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim())) && (
+              <div
+                ref={loadMoreGuestsRef}
+                className="guest-checkin-load-more"
+                aria-live="polite"
+              >
+                {loadingMoreGuestCheckins ? (
+                  <span>Loading more guests…</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="guest-checkin-load-more-button"
+                    onClick={loadMoreGuestCheckins}
+                    disabled={loading || guestSearchLoading || Boolean(error)}
+                  >
+                    Load more guests
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

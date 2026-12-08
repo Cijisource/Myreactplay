@@ -744,23 +744,18 @@ export const apiService = {
   ) => api.put(`/daily-status/${statusId}/guest-checkins/${guestCheckinId}`, data),
   deleteDailyGuestCheckin: (statusId: number, guestCheckinId: number) =>
     api.delete(`/daily-status/${statusId}/guest-checkins/${guestCheckinId}`),
-  uploadGuestCheckinFiles: (statusId: number, guestCheckinId: number, formData: FormData) => {
-    const token = localStorage.getItem('token');
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    return fetchWithAuthRetry(`${API_URL}/daily-status/${statusId}/guest-checkins/${guestCheckinId}/upload`, {
-      method: 'POST',
-      headers,
-      body: formData
-    }).then(response => {
-      if (!response.ok) {
-        throw new Error(`Upload failed with status ${response.status}`);
-      }
-      return response.json();
-    }).then(data => ({ data }));
-  },
+  uploadGuestCheckinFiles: (
+    statusId: number,
+    guestCheckinId: number,
+    formData: FormData,
+    onProgress?: (progress: number) => void
+  ) => xhrRequestWithAuthRetry(
+    'POST',
+    `${API_URL}/daily-status/${statusId}/guest-checkins/${guestCheckinId}/upload`,
+    formData,
+    (responseText) => JSON.parse(responseText),
+    onProgress
+  ),
   uploadGuestCheckinFile: (
     statusId: number,
     guestCheckinId: number,
