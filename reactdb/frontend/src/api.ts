@@ -29,6 +29,24 @@ const api: AxiosInstance = axios.create({
   },
 });
 
+export type BlynkReadingsRange =
+  | '1h'
+  | '2h'
+  | '3h'
+  | '6h'
+  | '1d'
+  | '1week'
+  | '15days'
+  | '1month'
+  | '6months';
+
+export interface BlynkReadingPoint {
+  timestamp: string;
+  deviceId: number;
+  pinName: string;
+  value: number;
+}
+
 const ACCESS_TOKEN_KEY = 'authToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
 const USER_KEY = 'user';
@@ -489,6 +507,11 @@ export const apiService = {
   getHealth: () => api.get('/health'),
   getDatabaseStatus: () => api.get('/database/status'),
   getTables: () => api.get('/tables'),
+  getBlynkReadings: (range: BlynkReadingsRange) =>
+    api.get<{ range: BlynkReadingsRange; bucketMinutes: number; readings: BlynkReadingPoint[] }>(
+      '/water-tank/readings',
+      { params: { range } }
+    ),
 
   // Chat APIs
   getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>

@@ -754,6 +754,22 @@ function AppContent() {
       <main className="main-content">
         {renderPage()}
       </main>
+
+      {currentPage !== 'chat' && (
+        <button
+          className="floating-chat-launcher"
+          type="button"
+          onClick={() => navigateToPage('chat')}
+          aria-label="Open team chat"
+          title="Open team chat"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" />
+            <path d="M8 11h.01M12 11h.01M16 11h.01" />
+          </svg>
+          <span className="floating-chat-tooltip" aria-hidden="true">Team chat</span>
+        </button>
+      )}
     </>
   );
 }

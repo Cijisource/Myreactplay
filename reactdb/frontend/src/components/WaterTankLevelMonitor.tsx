@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type PointerEvent } from 'react';
 import LoadingSpinner from './LoadingSpinner';
+import { apiService, type BlynkReadingPoint, type BlynkReadingsRange } from '../api';
 import './WaterTankLevelMonitor.css';
 import './WaterTankMain.css';
 
@@ -18,6 +19,469 @@ interface MainTankReading {
   v10?: number;
   v14?: number;
   v13?: number;
+}
+
+const BLYNK_HISTORY_RANGES: { value: BlynkReadingsRange; label: string }[] = [
+  { value: '1h', label: '1h' },
+  { value: '2h', label: '2h' },
+  { value: '3h', label: '3h' },
+  { value: '6h', label: '6h' },
+  { value: '1d', label: '1d' },
+  { value: '1week', label: '1 week' },
+  { value: '15days', label: '15 days' },
+  { value: '1month', label: '1 month' },
+  { value: '6months', label: '6 months' },
+];
+
+type TankLevelSelection = 'both' | 'mainTank' | 'sintex';
+type TankLevelMetric = 'percentage' | 'feet';
+
+const formatHistoryTime = (timestamp: string, range: BlynkReadingsRange): string => {
+  const date = new Date(timestamp);
+  if (range === '1h' || range === '2h' || range === '3h' || range === '6h' || range === '1d') {
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+
+interface OtherPinSeries {
+  deviceId: number;
+  pinName: string;
+  label: string;
+  unit: string;
+  color: string;
+  scale?: number;
+}
+
+const OTHER_PIN_SERIES: OtherPinSeries[] = [
+  { deviceId: 1, pinName: 'V1', label: 'V1 Water Level', unit: 'cm', color: '#16a34a' },
+  { deviceId: 1, pinName: 'V2', label: 'V2 Volume', unit: 'L', color: '#7c3aed' },
+  { deviceId: 1, pinName: 'V3', label: 'V3 Volume', unit: 'L', color: '#0891b2' },
+  { deviceId: 1, pinName: 'V6', label: 'V6 Uptime', unit: 'h', color: '#ca8a04', scale: 1 / 3600000 },
+  { deviceId: 2, pinName: 'V13', label: 'V13 Reading', unit: '', color: '#db2777' },
+];
+
+function OtherPinHistoryChart({
+  readings,
+  range,
+  series,
+}: {
+  readings: BlynkReadingPoint[];
+  range: BlynkReadingsRange;
+  series: OtherPinSeries;
+}) {
+  const [hoveredTimestamp, setHoveredTimestamp] = useState<number | null>(null);
+  const points = readings
+    .filter((reading) => reading.deviceId === series.deviceId && reading.pinName === series.pinName)
+    .map((reading) => ({
+      timestamp: new Date(reading.timestamp).getTime(),
+      value: reading.value * (series.scale ?? 1),
+    }))
+    .sort((first, second) => first.timestamp - second.timestamp);
+
+  if (points.length === 0) {
+    return <p className="blynk-other-pin-empty">No readings for this pin in the selected range.</p>;
+  }
+
+  const chart = { width: 720, height: 360, left: 64, right: 702, top: 28, bottom: 276 };
+  const startTime = points[0].timestamp;
+  const endTime = points[points.length - 1].timestamp;
+  const maxValue = Math.max(0, ...points.map((point) => point.value));
+  const chartMaxValue = maxValue > 0 ? maxValue * 1.1 : 1;
+  const formatValue = (value: number) =>
+    `${value.toLocaleString([], { maximumFractionDigits: 2 })}${series.unit ? ` ${series.unit}` : ''}`;
+  const getX = (timestamp: number) =>
+    chart.left + (endTime === startTime ? 0.5 : (timestamp - startTime) / (endTime - startTime)) * (chart.right - chart.left);
+  const getY = (value: number) => chart.bottom - (value / chartMaxValue) * (chart.bottom - chart.top);
+  const path = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${getX(point.timestamp).toFixed(2)} ${getY(point.value).toFixed(2)}`)
+    .join(' ');
+  const hoveredPoint = hoveredTimestamp === null
+    ? undefined
+    : points.find((point) => point.timestamp === hoveredTimestamp);
+  const hoveredX = hoveredPoint ? getX(hoveredPoint.timestamp) : null;
+  const tooltipWidth = 230;
+  const tooltipX = hoveredX === null
+    ? chart.left
+    : Math.max(chart.left, Math.min(hoveredX - tooltipWidth / 2, chart.right - tooltipWidth));
+  const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const screenMatrix = event.currentTarget.getScreenCTM();
+    if (!screenMatrix || points.length === 0) {
+      return;
+    }
+
+    const pointerPosition = event.currentTarget.createSVGPoint();
+    pointerPosition.x = event.clientX;
+    pointerPosition.y = event.clientY;
+    const chartPosition = pointerPosition.matrixTransform(screenMatrix.inverse());
+    if (chartPosition.x < chart.left || chartPosition.x > chart.right) {
+      setHoveredTimestamp(null);
+      return;
+    }
+
+    const targetTime = startTime
+      + ((chartPosition.x - chart.left) / (chart.right - chart.left)) * (endTime - startTime);
+    const nearestPoint = points.reduce((nearest, point) =>
+      Math.abs(point.timestamp - targetTime) < Math.abs(nearest.timestamp - targetTime) ? point : nearest
+    );
+    setHoveredTimestamp(nearestPoint.timestamp);
+  };
+  const clockAxis = range === '1h' || range === '2h';
+  const timeTicks = Array.from({ length: 5 }, (_, index) => {
+    const progress = index / 4;
+    const timestamp = new Date(startTime + (endTime - startTime) * progress);
+    return {
+      x: chart.left + progress * (chart.right - chart.left),
+      label: clockAxis
+        ? timestamp.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : formatHistoryTime(timestamp.toISOString(), range),
+    };
+  });
+
+  return (
+    <svg
+      className="blynk-other-pin-chart"
+      viewBox={`0 0 ${chart.width} ${chart.height}`}
+      role="img"
+      aria-label={`${series.label} history`}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={() => setHoveredTimestamp(null)}
+    >
+      {[0, 0.25, 0.5, 0.75, 1].map((progress) => {
+        const value = chartMaxValue * progress;
+        const y = getY(value);
+        return (
+          <g key={progress}>
+            <line x1={chart.left} y1={y} x2={chart.right} y2={y} className="blynk-history-gridline" />
+            <text x={chart.left - 10} y={y + 4} textAnchor="end" className="blynk-history-axis-label">
+              {formatValue(value)}
+            </text>
+          </g>
+        );
+      })}
+      {timeTicks.map((tick, index) => (
+        <g key={`${tick.x}-${index}`}>
+          <line x1={tick.x} y1={chart.top} x2={tick.x} y2={chart.bottom} className="blynk-history-x-gridline" />
+          <text
+            x={tick.x + (index === 0 ? 8 : index === timeTicks.length - 1 ? -8 : 0)}
+            y={chart.height - 22}
+            textAnchor={index === 0 ? 'start' : index === timeTicks.length - 1 ? 'end' : 'middle'}
+            className="blynk-history-axis-label"
+          >
+            {tick.label}
+          </text>
+        </g>
+      ))}
+      <path d={path} className="blynk-other-pin-line" style={{ stroke: series.color }} />
+      {points.length > 0 && (
+        <circle
+          cx={getX(points[points.length - 1].timestamp)}
+          cy={getY(points[points.length - 1].value)}
+          r="4"
+          className="blynk-other-pin-point"
+          style={{ stroke: series.color }}
+        />
+      )}
+      {hoveredPoint && hoveredX !== null && (
+        <g pointerEvents="none">
+          <line x1={hoveredX} y1={chart.top} x2={hoveredX} y2={chart.bottom} className="blynk-chart-crosshair" />
+          <circle
+            cx={hoveredX}
+            cy={getY(hoveredPoint.value)}
+            r="6"
+            className="blynk-other-pin-point"
+            style={{ stroke: series.color }}
+          />
+          <rect x={tooltipX} y={chart.top + 8} width={tooltipWidth} height="54" rx="8" className="blynk-chart-tooltip-bg" />
+          <text x={tooltipX + 12} y={chart.top + 29} className="blynk-chart-tooltip-time">
+            {new Date(hoveredPoint.timestamp).toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+          </text>
+          <text x={tooltipX + 12} y={chart.top + 49} className="blynk-other-pin-tooltip-value" style={{ fill: series.color }}>
+            {series.label}: {formatValue(hoveredPoint.value)}
+          </text>
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function TankLevelHistoryChart({
+  readings,
+  range,
+  selectedTank,
+  metric,
+}: {
+  readings: BlynkReadingPoint[];
+  range: BlynkReadingsRange;
+  selectedTank: TankLevelSelection;
+  metric: TankLevelMetric;
+}) {
+  const [hoveredTimestamp, setHoveredTimestamp] = useState<number | null>(null);
+  const mainTankReadings = selectedTank === 'sintex'
+    ? []
+    : readings.filter((reading) =>
+      reading.deviceId === 2 && reading.pinName === (metric === 'percentage' ? 'V10' : 'V14')
+    );
+  const sintexReadings = selectedTank === 'mainTank'
+    ? []
+    : readings.filter((reading) =>
+      reading.deviceId === 1 && reading.pinName === (metric === 'percentage' ? 'V4' : 'V9')
+    );
+
+  if (mainTankReadings.length === 0 && sintexReadings.length === 0) {
+    return <p className="blynk-level-empty">No tank level readings in this time range.</p>;
+  }
+
+  const chart = { width: 1000, height: 500, left: 50, right: 990, top: 42, bottom: 402 };
+  const chartMaxValue = metric === 'percentage' ? 100 : 3.5;
+  const chartTicks = metric === 'percentage' ? [0, 25, 50, 75, 100] : [0, 0.875, 1.75, 2.625, 3.5];
+  const timestamps = [...mainTankReadings, ...sintexReadings].map((reading) => new Date(reading.timestamp).getTime());
+  const startTime = Math.min(...timestamps);
+  const endTime = Math.max(...timestamps);
+  const clockAxis = range === '1h' || range === '2h';
+  const getCoordinates = (seriesReadings: BlynkReadingPoint[]) => seriesReadings.map((reading) => {
+    const time = new Date(reading.timestamp).getTime();
+    return {
+      x: chart.left + (endTime === startTime ? 0.5 : (time - startTime) / (endTime - startTime)) * (chart.right - chart.left),
+      y: chart.bottom - (reading.value / chartMaxValue) * (chart.bottom - chart.top),
+      timestamp: time,
+      value: reading.value,
+    };
+  });
+  const mainTankPoints = getCoordinates(mainTankReadings);
+  const sintexPoints = getCoordinates(sintexReadings);
+  const getPath = (points: { x: number; y: number }[]) => points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+    .join(' ');
+  const getAreaPath = (points: { x: number; y: number }[]) => points.length < 2
+    ? ''
+    : `${getPath(points)} L ${points[points.length - 1].x.toFixed(2)} ${chart.bottom} L ${points[0].x.toFixed(2)} ${chart.bottom} Z`;
+  const clockTicks = clockAxis
+    ? Array.from({ length: 7 }, (_, index) => {
+      const progress = index / 6;
+      const timestamp = new Date(startTime + (endTime - startTime) * progress);
+      return {
+        x: chart.left + progress * (chart.right - chart.left),
+        label: timestamp.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      };
+    })
+    : [];
+  const chartPoints = new Map<number, { timestamp: number; mainTank?: number; sintex?: number }>();
+  mainTankReadings.forEach((reading) => {
+    const timestamp = new Date(reading.timestamp).getTime();
+    chartPoints.set(timestamp, { ...chartPoints.get(timestamp), timestamp, mainTank: reading.value });
+  });
+  sintexReadings.forEach((reading) => {
+    const timestamp = new Date(reading.timestamp).getTime();
+    chartPoints.set(timestamp, { ...chartPoints.get(timestamp), timestamp, sintex: reading.value });
+  });
+  const orderedChartPoints = Array.from(chartPoints.values()).sort((first, second) => first.timestamp - second.timestamp);
+  const hoveredPoint = hoveredTimestamp === null
+    ? undefined
+    : orderedChartPoints.find((point) => point.timestamp === hoveredTimestamp);
+  const hoveredX = hoveredPoint
+    ? chart.left + (endTime === startTime ? 0.5 : (hoveredPoint.timestamp - startTime) / (endTime - startTime)) * (chart.right - chart.left)
+    : null;
+  const tooltipWidth = 270;
+  const tooltipX = hoveredX === null
+    ? chart.left
+    : Math.max(chart.left, Math.min(hoveredX - tooltipWidth / 2, chart.right - tooltipWidth));
+  const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const screenMatrix = event.currentTarget.getScreenCTM();
+    if (!screenMatrix || orderedChartPoints.length === 0) {
+      return;
+    }
+
+    const pointerPosition = event.currentTarget.createSVGPoint();
+    pointerPosition.x = event.clientX;
+    pointerPosition.y = event.clientY;
+    const chartPosition = pointerPosition.matrixTransform(screenMatrix.inverse());
+    if (chartPosition.x < chart.left || chartPosition.x > chart.right) {
+      setHoveredTimestamp(null);
+      return;
+    }
+
+    const progress = (chartPosition.x - chart.left) / (chart.right - chart.left);
+    const targetTime = startTime + progress * (endTime - startTime);
+    const nearestPoint = orderedChartPoints.reduce((nearest, point) =>
+      Math.abs(point.timestamp - targetTime) < Math.abs(nearest.timestamp - targetTime) ? point : nearest
+    );
+    setHoveredTimestamp(nearestPoint.timestamp);
+  };
+  const mainTankLatest = mainTankReadings[mainTankReadings.length - 1];
+  const sintexLatest = sintexReadings[sintexReadings.length - 1];
+  const formatValue = (value: number) =>
+    `${value.toLocaleString([], { maximumFractionDigits: 2 })}${metric === 'percentage' ? '%' : ' ft'}`;
+  const tooltipRows = [
+    hoveredPoint?.mainTank !== undefined
+      ? { label: 'Main Tank', value: formatValue(hoveredPoint.mainTank), className: 'blynk-chart-tooltip-main' }
+      : null,
+    hoveredPoint?.sintex !== undefined
+      ? { label: 'Sintex', value: formatValue(hoveredPoint.sintex), className: 'blynk-chart-tooltip-sintex' }
+      : null,
+  ].filter((row): row is { label: string; value: string; className: string } => row !== null);
+  const seriesLabel = selectedTank === 'both'
+    ? `Main Tank and Sintex ${metric === 'percentage' ? 'percentages' : 'heights'}`
+    : `${selectedTank === 'mainTank' ? 'Main Tank' : 'Sintex'} ${metric === 'percentage' ? 'percentage' : 'height'}`;
+
+  return (
+    <div className="blynk-level-chart-wrap">
+      <div className="blynk-level-legend" aria-label="Tank percentage and height series">
+        {selectedTank !== 'sintex' && (
+          <span className="blynk-level-legend-item main-tank">
+            <span aria-hidden="true" />
+            Main Tank {mainTankLatest ? formatValue(mainTankLatest.value) : '—'}
+          </span>
+        )}
+        {selectedTank !== 'mainTank' && (
+          <span className="blynk-level-legend-item sintex">
+            <span aria-hidden="true" />
+            Sintex {sintexLatest ? formatValue(sintexLatest.value) : '—'}
+          </span>
+        )}
+      </div>
+      <svg
+        className="blynk-history-chart blynk-level-chart"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        role="img"
+        aria-label={`${seriesLabel} history from ${formatHistoryTime(new Date(startTime).toISOString(), range)} to ${formatHistoryTime(new Date(endTime).toISOString(), range)}`}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => setHoveredTimestamp(null)}
+      >
+        <defs>
+          <linearGradient id="main-tank-history-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#2563eb" stopOpacity="0.01" />
+          </linearGradient>
+          <linearGradient id="sintex-history-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#f97316" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+        {clockTicks.map((tick, index) => {
+          return (
+            <g key={tick.label + index}>
+              <line x1={tick.x} y1={chart.top} x2={tick.x} y2={chart.bottom} className="blynk-history-x-gridline" />
+              <text
+                x={tick.x + (index === 0 ? 10 : index === clockTicks.length - 1 ? -10 : 0)}
+                y={chart.height - 24}
+                textAnchor={index === 0 ? 'start' : index === clockTicks.length - 1 ? 'end' : 'middle'}
+                className="blynk-history-axis-label"
+              >
+                {tick.label}
+              </text>
+            </g>
+          );
+        })}
+        {!clockAxis && Array.from({ length: 7 }, (_, index) => {
+          const progress = index / 6;
+          const timestamp = new Date(startTime + (endTime - startTime) * progress);
+          const x = chart.left + progress * (chart.right - chart.left);
+          return (
+            <g key={timestamp.getTime()}>
+              <line x1={x} y1={chart.top} x2={x} y2={chart.bottom} className="blynk-history-x-gridline" />
+              <text
+                x={x + (index === 0 ? 10 : index === 6 ? -10 : 0)}
+                y={chart.height - 24}
+                textAnchor={index === 0 ? 'start' : index === 6 ? 'end' : 'middle'}
+                className="blynk-history-axis-label"
+              >
+                {formatHistoryTime(timestamp.toISOString(), range)}
+              </text>
+            </g>
+          );
+        })}
+        {chartTicks.map((value) => {
+          const y = chart.bottom - (value / chartMaxValue) * (chart.bottom - chart.top);
+          return (
+            <g key={value}>
+              <line x1={chart.left} y1={y} x2={chart.right} y2={y} className="blynk-history-gridline" />
+              <text x={chart.left - 12} y={y + 5} textAnchor="end" className="blynk-history-axis-label">
+                {metric === 'percentage' ? `${value}%` : `${value.toLocaleString([], { maximumFractionDigits: 2 })} ft`}
+              </text>
+            </g>
+          );
+        })}
+        <path d={getAreaPath(mainTankPoints)} className="blynk-history-area main-tank-area" />
+        <path d={getAreaPath(sintexPoints)} className="blynk-history-area sintex-area" />
+        <path d={getPath(mainTankPoints)} className="blynk-history-line main-tank-line">
+          <title>Main Tank percentage</title>
+        </path>
+        <path d={getPath(sintexPoints)} className="blynk-history-line sintex-line">
+          <title>Sintex percentage</title>
+        </path>
+        {mainTankPoints.length > 0 && (
+          <circle
+            cx={mainTankPoints[mainTankPoints.length - 1].x}
+            cy={mainTankPoints[mainTankPoints.length - 1].y}
+            r="5"
+            className="blynk-history-current-point main-tank-point"
+          />
+        )}
+        {sintexPoints.length > 0 && (
+          <circle
+            cx={sintexPoints[sintexPoints.length - 1].x}
+            cy={sintexPoints[sintexPoints.length - 1].y}
+            r="5"
+            className="blynk-history-current-point sintex-point"
+          />
+        )}
+        {hoveredPoint && hoveredX !== null && (
+          <g className="blynk-chart-hover" pointerEvents="none">
+            <line x1={hoveredX} y1={chart.top} x2={hoveredX} y2={chart.bottom} className="blynk-chart-crosshair" />
+            {hoveredPoint.mainTank !== undefined && (
+              <circle
+                cx={hoveredX}
+                cy={chart.bottom - (hoveredPoint.mainTank / chartMaxValue) * (chart.bottom - chart.top)}
+                r="7"
+                className="blynk-chart-hover-point main-tank-point"
+              />
+            )}
+            {hoveredPoint.sintex !== undefined && (
+              <circle
+                cx={hoveredX}
+                cy={chart.bottom - (hoveredPoint.sintex / chartMaxValue) * (chart.bottom - chart.top)}
+                r="7"
+                className="blynk-chart-hover-point sintex-point"
+              />
+            )}
+            <rect
+              x={tooltipX}
+              y={chart.top + 10}
+              width={tooltipWidth}
+              height={36 + tooltipRows.length * 19}
+              rx="10"
+              className="blynk-chart-tooltip-bg"
+            />
+            <text x={tooltipX + 14} y={chart.top + 34} className="blynk-chart-tooltip-time">
+              {new Date(hoveredPoint.timestamp).toLocaleString([], {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
+            </text>
+            {tooltipRows.map((row, index) => (
+              <text
+                key={row.label}
+                x={tooltipX + 14}
+                y={chart.top + 53 + index * 19}
+                className={row.className}
+              >
+                {row.label}: {row.value}
+              </text>
+            ))}
+          </g>
+        )}
+      </svg>
+    </div>
+  );
 }
 
 // Request the pins we need
@@ -286,6 +750,14 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   const [mainError, setMainError] = useState<string | null>(null);
   const [mainTank, setMainTank] = useState<MainTankReading | null>(null);
   const [mainHistory, setMainHistory] = useState<MainTankReading[]>([]);
+  const [activeTab, setActiveTab] = useState<'levels' | 'trends'>('levels');
+  const [selectedTank, setSelectedTank] = useState<TankLevelSelection>('both');
+  const [selectedMetric, setSelectedMetric] = useState<TankLevelMetric>('feet');
+  const [blynkHistoryRange, setBlynkHistoryRange] = useState<BlynkReadingsRange>('6h');
+  const [blynkHistory, setBlynkHistory] = useState<BlynkReadingPoint[]>([]);
+  const [blynkHistoryLoading, setBlynkHistoryLoading] = useState(true);
+  const [blynkHistoryError, setBlynkHistoryError] = useState<string | null>(null);
+  const [blynkHistoryRefresh, setBlynkHistoryRefresh] = useState(0);
 
   const chartMaxValue = Math.max(
     1,
@@ -375,57 +847,208 @@ export default function WaterTankLevelMonitor(): JSX.Element {
     fetchMainTankValues();
   }, []);
 
+  useEffect(() => {
+    if (activeTab !== 'trends') {
+      return;
+    }
+
+    let active = true;
+    setBlynkHistoryLoading(true);
+    setBlynkHistoryError(null);
+
+    apiService.getBlynkReadings(blynkHistoryRange)
+      .then(({ data }) => {
+        if (active) {
+          setBlynkHistory(data.readings);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setBlynkHistoryError(
+            loadError instanceof Error ? loadError.message : 'Failed to load Blynk reading history.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setBlynkHistoryLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab, blynkHistoryRange, blynkHistoryRefresh]);
+
   return (
     <div className="water-tank-monitor-container">
-      <section className="main-tank-global-section" aria-label="Tank overview">
-        <div className="main-tank-global-heading">
-          <div>
-            <span className="main-tank-global-eyebrow">Live water levels</span>
-            <h2>Tank Overview</h2>
-          </div>
-          <span className="main-tank-global-status"><span aria-hidden="true" />Live readings</span>
-        </div>
-        <div className="main-tank-gauge-corner">
-          <div className="v4-gauge-card">
-            <Speedometer
-              value={mainTank?.v10 ?? 0}
-              max={100}
-              size={210}
-              label="Main Tank %"
-            />
-          </div>
-          <div className="v4-gauge-card">
-            <Speedometer
-              value={latestReading?.v4 ?? 0}
-              max={100}
-              size={210}
-              label="Sintex %"
-            />
-          </div>
-          <div className="tank-visual-card">
-            <WaterTankVisual
-              value={mainTank?.v14 ?? 0}
-              max={3}
-              width={165}
-              height={245}
-              label="Cement Tank"
-              unit=" ft"
-            />
-          </div>
-          <div className="tank-visual-card">
-            <WaterTankVisual
-              value={latestReading?.v9 ?? 0}
-              max={3.5}
-              width={165}
-              height={245}
-              label="Sintex Tank"
-              unit=" ft"
-            />
-          </div>
-        </div>
-      </section>
+      <div className="water-tank-monitor-tabs" role="group" aria-label="Tank monitor view">
+        <button
+          type="button"
+          className={`water-tank-monitor-tab${activeTab === 'levels' ? ' is-active' : ''}`}
+          aria-pressed={activeTab === 'levels'}
+          onClick={() => setActiveTab('levels')}
+        >
+          Live Water Levels
+        </button>
+        <button
+          type="button"
+          className={`water-tank-monitor-tab${activeTab === 'trends' ? ' is-active' : ''}`}
+          aria-pressed={activeTab === 'trends'}
+          onClick={() => setActiveTab('trends')}
+        >
+          Water Trends
+        </button>
+      </div>
 
-      <div className="water-tank-monitor-panel">
+      {activeTab === 'trends' && (
+        <section className="blynk-history-panel blynk-history-fullscreen" aria-label="Tank level trends">
+          <div className="blynk-history-header">
+            <div>
+              <span className="main-tank-global-eyebrow">Historical sensor data</span>
+              <h2>Main Tank &amp; Sintex Levels</h2>
+              <p>Select percentage or height in feet to view its trend from the Blynk readings table.</p>
+            </div>
+            <div className="blynk-history-controls">
+              <label className="blynk-series-control">
+                <span>Tank</span>
+                <select
+                  value={selectedTank}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    if (value === 'both' || value === 'mainTank' || value === 'sintex') {
+                      setSelectedTank(value);
+                    }
+                  }}
+                >
+                  <option value="both">Both tanks</option>
+                  <option value="mainTank">Main Tank</option>
+                  <option value="sintex">Sintex Tank</option>
+                </select>
+              </label>
+              <label className="blynk-series-control">
+                <span>Measure</span>
+                <select
+                  value={selectedMetric}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    if (value === 'percentage' || value === 'feet') {
+                      setSelectedMetric(value);
+                    }
+                  }}
+                >
+                  <option value="percentage">Level (%)</option>
+                  <option value="feet">Height (ft)</option>
+                </select>
+              </label>
+              <button
+                className="graph-refresh-btn"
+                type="button"
+                onClick={() => setBlynkHistoryRefresh((refresh) => refresh + 1)}
+                disabled={blynkHistoryLoading}
+              >
+                {blynkHistoryLoading ? 'Loading…' : 'Refresh history'}
+              </button>
+            </div>
+          </div>
+          <div className="blynk-history-ranges" role="group" aria-label="History time range">
+            {BLYNK_HISTORY_RANGES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`blynk-history-range${blynkHistoryRange === option.value ? ' is-active' : ''}`}
+                aria-pressed={blynkHistoryRange === option.value}
+                onClick={() => setBlynkHistoryRange(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {blynkHistoryError && <div className="message error" role="alert">{blynkHistoryError}</div>}
+          {blynkHistoryLoading ? (
+            <LoadingSpinner text="Loading Blynk reading history" />
+          ) : (
+            <TankLevelHistoryChart
+              readings={blynkHistory}
+              range={blynkHistoryRange}
+              selectedTank={selectedTank}
+              metric={selectedMetric}
+            />
+          )}
+          {!blynkHistoryLoading && !blynkHistoryError && (
+            <section className="blynk-other-pin-section" aria-label="Other Blynk pin trends">
+              <div className="blynk-other-pin-heading">
+                <h3>Other Pin Trends</h3>
+                <p>Additional readings recorded in the selected time range.</p>
+              </div>
+              <div className="blynk-other-pin-grid">
+                {OTHER_PIN_SERIES.map((series) => (
+                  <article className="blynk-other-pin-card" key={`${series.deviceId}-${series.pinName}`}>
+                    <h4>{series.label}{series.unit ? ` (${series.unit})` : ''}</h4>
+                    <OtherPinHistoryChart
+                      readings={blynkHistory}
+                      range={blynkHistoryRange}
+                      series={series}
+                    />
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'levels' && (
+        <div className="water-tank-levels-view">
+          <section className="main-tank-global-section" aria-label="Tank overview">
+            <div className="main-tank-global-heading">
+              <div>
+                <span className="main-tank-global-eyebrow">Live water levels</span>
+                <h2>Tank Overview</h2>
+              </div>
+              <span className="main-tank-global-status"><span aria-hidden="true" />Live readings</span>
+            </div>
+            <div className="main-tank-gauge-corner">
+              <div className="v4-gauge-card">
+                <Speedometer
+                  value={mainTank?.v10 ?? 0}
+                  max={100}
+                  size={210}
+                  label="Main Tank %"
+                />
+              </div>
+              <div className="v4-gauge-card">
+                <Speedometer
+                  value={latestReading?.v4 ?? 0}
+                  max={100}
+                  size={210}
+                  label="Sintex %"
+                />
+              </div>
+              <div className="tank-visual-card">
+                <WaterTankVisual
+                  value={mainTank?.v14 ?? 0}
+                  max={3}
+                  width={165}
+                  height={245}
+                  label="Cement Tank"
+                  unit=" ft"
+                />
+              </div>
+              <div className="tank-visual-card">
+                <WaterTankVisual
+                  value={latestReading?.v9 ?? 0}
+                  max={3.5}
+                  width={165}
+                  height={245}
+                  label="Sintex Tank"
+                  unit=" ft"
+                />
+              </div>
+            </div>
+          </section>
+
+          <div className="water-tank-monitor-panel">
         <div className="water-tank-monitor-header">
           <div className="water-tank-monitor-header-title">
             <span className="water-tank-monitor-icon" aria-hidden="true">💧</span>
@@ -552,6 +1175,8 @@ export default function WaterTankLevelMonitor(): JSX.Element {
           </>
         )}
       </div>
+        </div>
+      )}
     </div>
   );
 }

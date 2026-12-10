@@ -1665,6 +1665,92 @@ const requireRole = (allowedRoles: string[]) => {
 
 // ==================== END MIDDLEWARE ====================
 
+const BLYNK_READING_RANGES = {
+  '1h': { bucketMinutes: 1 },
+  '2h': { bucketMinutes: 2 },
+  '3h': { bucketMinutes: 3 },
+  '6h': { bucketMinutes: 5 },
+  '1d': { bucketMinutes: 15 },
+  '1week': { bucketMinutes: 120 },
+  '15days': { bucketMinutes: 240 },
+  '1month': { bucketMinutes: 360 },
+  '6months': { bucketMinutes: 1440 },
+} as const;
+
+app.get('/api/water-tank/readings', verifyToken, requireRole(['admin', 'manager', 'utilities_manager']), async (req: Request, res: Response) => {
+  const range = typeof req.query.range === 'string' ? req.query.range : '1h';
+  const rangeConfig = Object.prototype.hasOwnProperty.call(BLYNK_READING_RANGES, range)
+    ? BLYNK_READING_RANGES[range as keyof typeof BLYNK_READING_RANGES]
+    : undefined;
+
+  if (!rangeConfig) {
+    return res.status(400).json({ error: 'Unsupported range. Choose one of the supported Blynk reading ranges.' });
+  }
+
+  try {
+    const request = getPool().request();
+    const result = await request
+      .input('range', sql.VarChar(16), range)
+      .input('bucketMinutes', sql.Int, rangeConfig.bucketMinutes)
+      .query(`
+        DECLARE @endDate datetime2(7) = SYSUTCDATETIME();
+        DECLARE @startDate datetime2(7) = CASE @range
+          WHEN '1h' THEN DATEADD(HOUR, -1, @endDate)
+          WHEN '2h' THEN DATEADD(HOUR, -2, @endDate)
+          WHEN '3h' THEN DATEADD(HOUR, -3, @endDate)
+          WHEN '6h' THEN DATEADD(HOUR, -6, @endDate)
+          WHEN '1d' THEN DATEADD(DAY, -1, @endDate)
+          WHEN '1week' THEN DATEADD(DAY, -7, @endDate)
+          WHEN '15days' THEN DATEADD(DAY, -15, @endDate)
+          WHEN '1month' THEN DATEADD(MONTH, -1, @endDate)
+          WHEN '6months' THEN DATEADD(MONTH, -6, @endDate)
+        END;
+
+        ;WITH BucketStarts AS (
+          SELECT @startDate AS bucketAt
+          UNION ALL
+          SELECT DATEADD(MINUTE, @bucketMinutes, bucketAt)
+          FROM BucketStarts
+          WHERE DATEADD(MINUTE, @bucketMinutes, bucketAt) < @endDate
+        )
+        SELECT
+          buckets.bucketAt AS timestamp,
+          sensors.deviceId AS deviceId,
+          sensors.pinName AS pinName,
+          latest.value_numeric AS value
+        FROM BucketStarts AS buckets
+        CROSS JOIN (VALUES
+          (1, 'V1'), (1, 'V2'), (1, 'V3'), (1, 'V4'), (1, 'V6'), (1, 'V9'),
+          (2, 'V10'), (2, 'V14'), (2, 'V13')
+        ) AS sensors(deviceId, pinName)
+        CROSS APPLY (
+          SELECT TOP (1) readings.value_numeric
+          FROM dbo.blynk_readings AS readings
+          WHERE readings.device_id = sensors.deviceId
+            AND readings.pin_name = sensors.pinName
+            AND readings.fetched_at >= buckets.bucketAt
+            AND readings.fetched_at < DATEADD(MINUTE, @bucketMinutes, buckets.bucketAt)
+            AND readings.fetched_at >= @startDate
+            AND readings.fetched_at <= @endDate
+            AND readings.value_numeric IS NOT NULL
+          ORDER BY readings.fetched_at DESC
+        ) AS latest
+        ORDER BY buckets.bucketAt ASC, sensors.deviceId ASC, sensors.pinName ASC
+        OPTION (MAXRECURSION 0)
+      `);
+
+    res.json({
+      range,
+      bucketMinutes: rangeConfig.bucketMinutes,
+      readings: result.recordset,
+    });
+  } catch (error) {
+    console.error('Get Blynk reading history error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve Blynk reading history', details: errorMessage });
+  }
+});
+
 type ChatMediaUpload = Express.Multer.File;
 const CHAT_MESSAGE_PAGE_SIZE = 100;
 const CHAT_MESSAGE_INITIAL_PAGE_SIZE = 3;
