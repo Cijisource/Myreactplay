@@ -87,6 +87,35 @@
   gap: 12px;
 }
 
+.release-notes-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.release-notes-date-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.release-notes-date-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.release-notes-date-heading .release-notes-release-heading {
+  width: 100%;
+  margin: 0;
+}
+
 .release-notes-card {
   padding: 16px;
   border: 1px solid #e2e8f0;
@@ -102,11 +131,34 @@
   text-transform: uppercase;
 }
 
+.release-notes-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.release-notes-card-meta time {
+  color: #94a3b8;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .release-notes-card h4 {
   margin: 8px 0 6px;
   color: #1e293b;
   font-size: 14px;
   line-height: 1.4;
+}
+
+.release-notes-card h4 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.release-notes-card h4 a:hover {
+  color: #2563eb;
+  text-decoration: underline;
 }
 
 .release-notes-card p {
