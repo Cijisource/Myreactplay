@@ -291,3 +291,14 @@
   text-align: center;
 }
 
+@media (max-width: 768px) {
+  .notification-center {
+    margin-right: max(6px, env(safe-area-inset-right, 6px));
+  }
+
+  .notification-center-toggle {
+    width: 40px;
+    height: 40px;
+  }
+}
+
