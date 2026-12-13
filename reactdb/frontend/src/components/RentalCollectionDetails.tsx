@@ -162,6 +162,7 @@ export default function RentalCollectionDetails() {
   const [selectedIncomeOccupancyId, setSelectedIncomeOccupancyId] = useState<number | null>(null);
   const [tenantInfoPopup, setTenantInfoPopup] = useState<{
     open: boolean;
+    tenantId: number;
     tenantName: string;
     checkInDate: string;
     rentFixed: number | null;
@@ -171,6 +172,7 @@ export default function RentalCollectionDetails() {
     y: number;
   }>({
     open: false,
+    tenantId: 0,
     tenantName: '',
     checkInDate: '',
     rentFixed: null,
@@ -1421,6 +1423,7 @@ export default function RentalCollectionDetails() {
     const occupancyDetails = occupancyDetailMap[item.occupancyId];
     setTenantInfoPopup({
       open: true,
+      tenantId: item.tenantId,
       tenantName: item.tenantName,
       checkInDate: occupancyDetails?.checkInDate || item.checkInDate || 'N/A',
       rentFixed: occupancyDetails?.rentFixed ?? item.rentFixed ?? null,
@@ -1433,6 +1436,14 @@ export default function RentalCollectionDetails() {
 
   const closeTenantInfoPopup = () => {
     setTenantInfoPopup((prev) => ({ ...prev, open: false }));
+  };
+
+  const openTenantInManagement = () => {
+    const tenantId = tenantInfoPopup.tenantId;
+    closeTenantInfoPopup();
+    window.dispatchEvent(new CustomEvent('app:view-tenant-in-management', {
+      detail: { tenantId }
+    }));
   };
 
   const formatReviewSavedDate = (value: string | null): string | null => {
@@ -2163,11 +2174,14 @@ export default function RentalCollectionDetails() {
                             <button
                               type="button"
                               className="tenant-info-button"
-                              title="Tenant details"
-                              aria-label={`Show tenant details for ${item.tenantName}`}
+                              title="View tenant details"
+                              aria-label={`View tenant details for ${item.tenantName}`}
                               onClick={(event) => openTenantInfoPopup(event, item)}
                             >
-                              ℹ
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+                                <circle cx="12" cy="12" r="2.5" />
+                              </svg>
                             </button>
                           </div>
                         </td>
@@ -2301,6 +2315,7 @@ export default function RentalCollectionDetails() {
                                   type="button"
                                   className={`review-icon-button approve ${review.decision === 'approved' ? 'active' : ''}`}
                                   onClick={() => handleTenantReviewDecision(item.occupancyId, 'approved')}
+                                  aria-label={`Approve ${item.tenantName}`}
                                   aria-pressed={review.decision === 'approved'}
                                   title={canChangeReviewStatus ? `Approve ${item.tenantName}` : 'Managers can update comments only'}
                                   disabled={isSavingReview || !canChangeReviewStatus}
@@ -2311,6 +2326,7 @@ export default function RentalCollectionDetails() {
                                   type="button"
                                   className={`review-icon-button reject ${review.decision === 'rejected' ? 'active' : ''}`}
                                   onClick={() => handleTenantReviewDecision(item.occupancyId, 'rejected')}
+                                  aria-label={`Reject ${item.tenantName}`}
                                   aria-pressed={review.decision === 'rejected'}
                                   title={canChangeReviewStatus ? `Reject ${item.tenantName}` : 'Managers can update comments only'}
                                   disabled={isSavingReview || !canChangeReviewStatus}
@@ -2440,14 +2456,28 @@ export default function RentalCollectionDetails() {
           >
             <div className="tenant-info-popover-header">
               <strong>{tenantInfoPopup.tenantName}</strong>
-              <button
-                type="button"
-                className="tenant-info-popover-close"
-                onClick={closeTenantInfoPopup}
-                aria-label="Close tenant details"
-              >
-                ✕
-              </button>
+              <div className="tenant-info-popover-header-actions">
+                <button
+                  type="button"
+                  className="tenant-info-popover-view"
+                  onClick={openTenantInManagement}
+                  title="Open tenant in Tenant Management"
+                  aria-label={`Open ${tenantInfoPopup.tenantName} in Tenant Management`}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M14 4h6v6M20 4l-9 9" />
+                    <path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="tenant-info-popover-close"
+                  onClick={closeTenantInfoPopup}
+                  aria-label="Close tenant details"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div className="tenant-info-popover-body">
               <div className="tenant-info-row">

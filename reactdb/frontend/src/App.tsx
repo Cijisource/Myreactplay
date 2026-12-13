@@ -28,6 +28,7 @@ import { AuthProvider, useAuth } from './components/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import type { SearchField } from './components/TenantSearchFilters';
 import Chat from './components/Chat';
+import NotificationCenter from './components/NotificationCenter';
 
 type Page = 'home' | 'chat' | 'diagnostic' | 'release-notes' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
 
@@ -136,6 +137,11 @@ type TenantSearchRequest = {
   requestId: number;
 };
 
+type TenantSelectionRequest = {
+  tenantId: number;
+  requestId: number;
+};
+
 type TenantCreateRequest = {
   roomId: number;
   requestId: number;
@@ -151,7 +157,9 @@ function AppContent() {
   const currentPageRef = useRef<Page>('home');
   const previousPageRef = useRef<Page>('home');
   const [tenantSearchRequest, setTenantSearchRequest] = useState<TenantSearchRequest | null>(null);
+  const [tenantSelectionRequest, setTenantSelectionRequest] = useState<TenantSelectionRequest | null>(null);
   const [tenantCreateRequest, setTenantCreateRequest] = useState<TenantCreateRequest | null>(null);
+  const tenantSelectionRequestIdRef = useRef(0);
   const tenantCreateRequestIdRef = useRef(0);
   const [guestCheckinRoomRequest, setGuestCheckinRoomRequest] = useState<GuestCheckinRoomRequest | null>(null);
   const guestCheckinRoomRequestIdRef = useRef(0);
@@ -321,6 +329,30 @@ function AppContent() {
     };
   }, []);
 
+  useEffect(() => {
+    const handleTenantViewNavigation = (event: Event) => {
+      const customEvent = event as CustomEvent<{ tenantId?: number }>;
+      const tenantId = Number(customEvent.detail?.tenantId);
+      if (!Number.isSafeInteger(tenantId) || tenantId <= 0) return;
+
+      tenantSelectionRequestIdRef.current += 1;
+      setTenantSelectionRequest({
+        tenantId,
+        requestId: tenantSelectionRequestIdRef.current,
+      });
+      navigateToPage('tenants');
+      setActiveGroupKey(getGroupKeyForPage('tenants'));
+      setMobileMenuOpen(false);
+      setUserMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('app:view-tenant-in-management', handleTenantViewNavigation);
+    return () => {
+      window.removeEventListener('app:view-tenant-in-management', handleTenantViewNavigation);
+    };
+  }, []);
+
   // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -474,6 +506,7 @@ function AppContent() {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.tenants}>
           <TenantManagement
+            tenantSelectionRequest={tenantSelectionRequest}
             tenantSearchRequest={tenantSearchRequest}
             tenantCreateRequest={tenantCreateRequest}
             onTenantCreateRequestHandled={(requestId) => {
@@ -748,6 +781,14 @@ function AppContent() {
               </div>
             )}
           </div>
+          <NotificationCenter
+            onNavigate={(page) => {
+              navigateToPage(page);
+              setActiveGroupKey(getGroupKeyForPage(page));
+              setMobileMenuOpen(false);
+              setUserMenuOpen(false);
+            }}
+          />
         </div>
       </div>
 

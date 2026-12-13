@@ -1383,6 +1383,8 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
           latestPayment.screenshotUrl as screenshotUrl,
           latestPayment.folder as folder,
           latestPayment.modeOfPayment as modeOfPayment,
+          latestPayment.createdDate as paymentCreatedDate,
+          latestPayment.updatedDate as paymentUpdatedDate,
           ISNULL(CAST(monthlyTotals.totalRentReceived AS FLOAT), 0) as rentReceived,
           ISNULL(CAST(monthlyTotals.totalCharges AS FLOAT), 0) as recordedCharges,
           ISNULL(CAST(tenantServiceCharges.totalEbCharges AS FLOAT), 0) as ebCharges,
@@ -1444,7 +1446,9 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
             rcLatest.RentReceivedOn as rentReceivedOn,
             rcLatest.screenshoturl as screenshotUrl,
             rcLatest.folder as folder,
-            rcLatest.ModeofPayment as modeOfPayment
+            rcLatest.ModeofPayment as modeOfPayment,
+            rcLatest.CreatedDate as createdDate,
+            rcLatest.UpdatedDate as updatedDate
           FROM RentalCollection rcLatest
           WHERE rcLatest.OccupancyId = o.Id
             AND YEAR(CAST(rcLatest.RentReceivedOn AS DATE)) = @year
@@ -2429,6 +2433,7 @@ app.get('/api/occupancy/links', verifyToken, requireRole(['admin', 'manager', 'a
         rd.Beds as beds,
         o.CheckInDate as checkInDate,
         o.CheckOutDate as checkOutDate,
+        o.CreatedDate as createdDate,
         o.UpdatedDate as updatedDate,
         ISNULL(CAST(o.RentFixed AS FLOAT), 0) as rentFixed,
         ISNULL(CAST(o.DepositReceived AS FLOAT), 0) as advanceCollected,
@@ -6236,6 +6241,8 @@ app.get('/api/guest-checkins/consolidated', async (req: Request, res: Response) 
           ISNULL(CAST(g.DepositAmount AS FLOAT), 0) as depositAmount,
           g.CheckInTime as checkInTime,
           g.CheckOutTime as checkOutTime,
+          g.CreatedDate as createdDate,
+          g.UpdatedDate as updatedDate,
           g.ProofUrl as proofUrl,
           g.PhotoUrl as photoUrl,
           g.Proof2Url as proof2Url,
