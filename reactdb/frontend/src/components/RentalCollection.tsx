@@ -279,12 +279,12 @@ export default function RentalCollection() {
               <tbody>
                 {filteredSummary.map((row, idx) => (
                   <tr key={idx}>
-                    <td><strong>{row.month}</strong></td>
-                    <td>{row.total_occupancies}</td>
-                    <td>{row.total_records}</td>
-                    <td>₹ {((row.total_collected as number) + (row.total_outstanding as number)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                    <td className="paid">₹ {(row.total_collected as number).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                    <td className="unpaid">₹ {(row.total_outstanding as number).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                    <td data-label="Month"><strong>{row.month}</strong></td>
+                    <td data-label="Properties">{row.total_occupancies}</td>
+                    <td data-label="Total Records">{row.total_records}</td>
+                    <td data-label="Pro-Rata Charges">₹ {((row.total_collected as number) + (row.total_outstanding as number)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                    <td data-label="Total Collected" className="paid">₹ {(row.total_collected as number).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                    <td data-label="Outstanding Due" className="unpaid">₹ {(row.total_outstanding as number).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
                   </tr>
                 ))}
               </tbody>
@@ -334,18 +334,18 @@ export default function RentalCollection() {
                   <tbody>
                     {unpaidDetails.map((detail, idx) => (
                       <tr key={idx}>
-                        <td className="tenant-name"><strong>{detail.TenantName}</strong></td>
-                        <td className="room-number">{detail.RoomNumber}</td>
-                        <td className="check-in-date">
+                        <td className="tenant-name" data-label="Tenant"><strong>{detail.TenantName}</strong></td>
+                        <td className="room-number" data-label="Room">{detail.RoomNumber}</td>
+                        <td className="check-in-date" data-label="Check-In Date">
                           {detail.CheckInDate ? new Date(detail.CheckInDate).toLocaleDateString('en-IN') : '—'}
                         </td>
-                        <td className="check-out-date">
+                        <td className="check-out-date" data-label="Check-Out Date">
                           {detail.CheckOutDate ? new Date(detail.CheckOutDate).toLocaleDateString('en-IN') : '—'}
                         </td>
-                        <td className="pro-rata">₹ {detail.proRataRent.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                        <td className="amount eb-charge">₹ {parseFloat((detail.ebCharges ?? 0).toString()).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                        <td className="amount total-rent">₹ {((detail.total_rent ?? (detail.proRataRent + (detail.ebCharges || 0))) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                        <td className="paid">
+                        <td className="pro-rata" data-label="Pro-Rata Rent">₹ {detail.proRataRent.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                        <td className="amount eb-charge" data-label="EB Charges">₹ {parseFloat((detail.ebCharges ?? 0).toString()).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                        <td className="amount total-rent" data-label="Total Rent">₹ {((detail.total_rent ?? (detail.proRataRent + (detail.ebCharges || 0))) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                        <td className="paid" data-label="Received">
                           <span>₹ {(Number(detail.received_amount ?? detail.collected_amount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
                           <button
                             type="button"
@@ -359,9 +359,9 @@ export default function RentalCollection() {
                             </svg>
                           </button>
                         </td>
-                        <td className="amount outstanding">₹ {parseFloat(detail.pending_amount.toString()).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                        <td className="text-center">{detail.records_count}</td>
-                        <td className="actions">
+                        <td className="amount outstanding" data-label="Outstanding Balance">₹ {parseFloat(detail.pending_amount.toString()).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                        <td className="text-center" data-label="Records">{detail.records_count}</td>
+                        <td className="actions" data-label="Action">
                           <button 
                             className="edit-btn"
                             onClick={() => handleEditClick(detail, selectedMonth)}

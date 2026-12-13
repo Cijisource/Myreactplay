@@ -375,7 +375,8 @@
   vertical-align: middle;
 }
 
-.current-month-table.compact-grid td:nth-child(2) {
+.current-month-table.compact-grid th:nth-child(1),
+.current-month-table.compact-grid td:nth-child(1) {
   width: 64px;
   min-width: 64px;
   max-width: 80px;
@@ -429,8 +430,8 @@
 }
 
 @media (min-width: 1280px) {
-  .current-month-table.compact-grid th:nth-child(1),
-  .current-month-table.compact-grid td:nth-child(1) {
+  .current-month-table.compact-grid th:nth-child(2),
+  .current-month-table.compact-grid td:nth-child(2) {
     min-width: 320px;
     max-width: 560px;
   }
@@ -712,7 +713,7 @@
 .tenant-review-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: 10px;
 }
 
 .review-status-trigger {
@@ -1973,6 +1974,16 @@
   box-shadow: 0 1px 3px rgba(59, 130, 246, 0.2);
 }
 
+.tenant-info-button svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .tenant-payment-history-button:hover,
 .tenant-info-button:hover {
   background: #bfdbfe;
@@ -2062,6 +2073,48 @@
   border-bottom: 1px solid #bfdbfe;
   color: #1e3a8a;
   font-size: 13px;
+}
+
+.tenant-info-popover-header > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tenant-info-popover-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.tenant-info-popover-view {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.tenant-info-popover-view:hover {
+  background: #bfdbfe;
+}
+
+.tenant-info-popover-view svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
 }
 
 .tenant-info-popover-close {
@@ -2853,6 +2906,29 @@
 .shop-cell {
   background-color: #fde68a;
   border-radius: 4px;
+}
+
+.room-number-payment-button {
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  padding: 2px 4px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.room-number-payment-button:hover {
+  color: #1d4ed8;
+}
+
+.room-number-payment-button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
   color: #92400e;
 }
 
@@ -3316,5 +3392,305 @@
 
   .current-month-summary-item strong {
     font-size: 17px;
+  }
+}
+
+@media (max-width: 720px) {
+  .current-month-status-card .current-month-table-wrapper {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+
+  .current-month-status-card .current-month-table.compact-grid {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th,
+  .current-month-status-card .current-month-table.compact-grid td,
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(2),
+  .current-month-status-card .current-month-table.compact-grid td:last-child {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th {
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 10px;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #eef2f7;
+    color: #475569;
+    font-size: 12px;
+  }
+
+  .current-month-status-card .current-month-table tbody tr,
+  .current-month-status-card .current-month-table tbody tr.review-approved,
+  .current-month-status-card .current-month-table tbody tr.review-rejected,
+  .current-month-status-card .current-month-table tbody tr.review-pending {
+    background: #ffffff;
+    box-shadow: none;
+  }
+
+  .current-month-status-card .current-month-table tbody tr:hover {
+    background: #f8fbff;
+  }
+
+  .current-month-status-card .current-month-table th:first-child,
+  .current-month-status-card .current-month-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    white-space: nowrap;
+    background: #ffffff;
+    box-shadow: 6px 0 12px rgba(15, 23, 42, 0.04);
+  }
+
+  .current-month-status-card .current-month-table thead th:first-child {
+    z-index: 2;
+    background: #f8fafc;
+  }
+}
+
+@media (min-width: 769px) {
+  .current-month-status-card .current-month-table.compact-grid {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th,
+  .current-month-status-card .current-month-table.compact-grid td,
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(1),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(1),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(2),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(2),
+  .current-month-status-card .current-month-table.compact-grid th:last-child,
+  .current-month-status-card .current-month-table.compact-grid td:last-child {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  .current-month-status-card .tenant-review-panel {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  .current-month-status-card .current-month-table-wrapper {
+    overflow-x: auto;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th,
+  .current-month-status-card .current-month-table.compact-grid td {
+    min-width: 0;
+    padding: 8px 8px;
+    font-size: 12px;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th {
+    white-space: normal;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(2),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(2) {
+    min-width: 180px;
+    max-width: 280px;
+    white-space: normal;
+  }
+}
+
+@media (min-width: 769px) {
+  .current-month-status-card .current-month-table.compact-grid th:last-child,
+  .current-month-status-card .current-month-table.compact-grid td:last-child {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .current-month-status-card .current-month-table tbody tr.review-approved td:last-child {
+    background: #f0fff4;
+  }
+
+  .current-month-status-card .current-month-table tbody tr.review-rejected td:last-child {
+    background: #fff5f5;
+  }
+
+  .current-month-status-card .current-month-table tbody tr.review-pending td:last-child {
+    background: #fffbeb;
+  }
+
+  .current-month-status-card .current-month-table tbody tr:hover td:last-child {
+    background: #f8fafc;
+  }
+
+  .current-month-status-card .review-cell {
+    vertical-align: middle;
+  }
+
+  .current-month-status-card .tenant-review-panel {
+    width: 100%;
+    min-width: 0;
+    padding: 6px;
+    background: #ffffff;
+    border-color: #e2e8f0;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    box-sizing: border-box;
+    overflow: visible;
+  }
+
+  .current-month-status-card .tenant-review-topline {
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .current-month-status-card .tenant-review-actions {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .current-month-status-card .review-icon-button {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    padding: 4px;
+    border-radius: 9px;
+    border-color: #e2e8f0;
+  }
+
+  .current-month-status-card .review-icon-button:focus-visible,
+  .current-month-status-card .review-status-trigger:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  .current-month-status-card .review-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 13px;
+  }
+
+  .current-month-status-card .review-status-trigger {
+    flex: 0 0 auto;
+    min-height: 30px;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 9px;
+    font-size: 11px;
+  }
+
+  .current-month-status-card .review-status-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 769px) {
+  .current-month-status-card .current-month-table-wrapper {
+    overflow-x: hidden;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th,
+  .current-month-status-card .current-month-table.compact-grid td {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: normal;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(1),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(1) {
+    width: 5%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(2),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(2) {
+    width: 13%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(3),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(3) {
+    width: 8%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(4),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(4),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(5),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(5),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(6),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(6),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(7),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(7),
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(8),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(8) {
+    width: 7.5%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(9),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(9) {
+    width: 8%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(10),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(10) {
+    width: 9%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(11),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(11) {
+    width: 5%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th:nth-child(12),
+  .current-month-status-card .current-month-table.compact-grid td:nth-child(12) {
+    width: 11%;
+  }
+
+  .current-month-status-card .current-month-table.compact-grid th,
+  .current-month-status-card .current-month-table.compact-grid td {
+    padding: 6px 5px;
+    font-size: 11px;
+  }
+
+  .current-month-status-card .tenant-name-with-info,
+  .current-month-status-card .tenant-review-topline,
+  .current-month-status-card .tenant-review-actions {
+    min-width: 0;
   }
 }

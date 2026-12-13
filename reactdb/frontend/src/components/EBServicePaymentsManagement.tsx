@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo } from 'react';
 import { apiService } from '../api';
 import LoadingSpinner from './LoadingSpinner';
 import './EBServicePaymentsManagement.css';
@@ -171,6 +171,39 @@ export default function EBServicePaymentsManagement(): JSX.Element {
       },
       { billAmount: 0, billedUnits: 0 }
     );
+  }, [filteredPayments]);
+
+  const groupedPayments = useMemo(() => {
+    const groups = new Map<string, EBServicePayment[]>();
+    filteredPayments.forEach(payment => {
+      const month = getYearMonth(payment.billDate);
+      const monthPayments = groups.get(month) || [];
+      monthPayments.push(payment);
+      groups.set(month, monthPayments);
+    });
+
+    return Array.from(groups, ([month, monthPayments]) => {
+      const sortedPayments = [...monthPayments].sort((a, b) => {
+        const dateA = new Date(a.billDate).getTime();
+        const dateB = new Date(b.billDate).getTime();
+        if (Number.isNaN(dateA)) return Number.isNaN(dateB) ? 0 : 1;
+        if (Number.isNaN(dateB)) return -1;
+        return dateB - dateA;
+      });
+
+      return {
+        month,
+        label: month
+          ? new Date(`${month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+          : 'Date unavailable',
+        payments: sortedPayments,
+        totalAmount: sortedPayments.reduce((total, payment) => total + (payment.billAmount || 0), 0)
+      };
+    }).sort((a, b) => {
+      if (!a.month) return 1;
+      if (!b.month) return -1;
+      return b.month.localeCompare(a.month);
+    });
   }, [filteredPayments]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -545,44 +578,70 @@ export default function EBServicePaymentsManagement(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {filteredPayments.map(payment => (
-                  <tr key={payment.id}>
-                    <td className="bold">{payment.serviceName}</td>
-                    <td>
-                      <div className="service-number-cell">
-                        <span>{payment.serviceNumber || 'N/A'}</span>
-                        <button
-                          type="button"
-                          className="btn-link"
-                          onClick={() => handleViewRooms(payment.serviceId, payment.serviceNumber || 'N/A')}
-                        >
-                          View Rooms
-                        </button>
-                      </div>
-                    </td>
-                    <td>{formatDate(payment.billDate)}</td>
-                    <td className="amount">{formatCurrency(payment.billAmount)}</td>
-                    <td>{payment.billedUnits ? `${payment.billedUnits} units` : '—'}</td>
-                    <td>{formatDate(payment.createdDate)}</td>
-                    <td className="actions-cell">
-                      <button
-                        className="btn-icon edit"
-                        title="Edit"
-                        onClick={() => handleEdit(payment)}
-                        aria-label={`Edit payment for ${payment.serviceName}`}
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
-                      </button>
-                      <button
-                        className="btn-icon delete"
-                        title="Delete"
-                        onClick={() => handleDelete(payment.id)}
-                        aria-label={`Delete payment for ${payment.serviceName}`}
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
-                      </button>
-                    </td>
-                  </tr>
+                {groupedPayments.map(group => (
+                  <Fragment key={group.month || 'date-unavailable'}>
+                    <tr className="bill-month-group-row">
+                      <td colSpan={7}>
+                        <div className="bill-month-group">
+                          <div className="bill-month-heading">
+                            <span className="bill-month-icon" aria-hidden="true">▦</span>
+                            <strong>{group.label}</strong>
+                            <span className="bill-month-count">{group.payments.length} records</span>
+                          </div>
+                          <span className="bill-month-total">
+                            Bill total <strong>{formatCurrency(group.totalAmount)}</strong>
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                    {group.payments.map(payment => {
+                      const roomCount = serviceRoomsMap[payment.serviceId]?.length || 0;
+                      return (
+                        <tr key={payment.id}>
+                          <td className="bold">{payment.serviceName}</td>
+                          <td>
+                            <div className="service-number-cell">
+                              <span>{payment.serviceNumber || 'N/A'}</span>
+                              <button
+                                type="button"
+                                className="view-rooms-button"
+                                onClick={() => handleViewRooms(payment.serviceId, payment.serviceNumber || 'N/A')}
+                                aria-label={`View ${roomCount} allocated rooms for service ${payment.serviceNumber || 'N/A'}`}
+                              >
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                  <path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6" />
+                                </svg>
+                                <span>View rooms</span>
+                                <span className="view-rooms-count">{roomCount}</span>
+                              </button>
+                            </div>
+                          </td>
+                          <td><span className="bill-date-value">{formatDate(payment.billDate)}</span></td>
+                          <td className="amount">{formatCurrency(payment.billAmount)}</td>
+                          <td>{payment.billedUnits ? `${payment.billedUnits} units` : '—'}</td>
+                          <td>{formatDate(payment.createdDate)}</td>
+                          <td className="actions-cell">
+                            <button
+                              className="btn-icon edit"
+                              title="Edit"
+                              onClick={() => handleEdit(payment)}
+                              aria-label={`Edit payment for ${payment.serviceName}`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4 20l4.2-.8L19 8.4a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" /></svg>
+                            </button>
+                            <button
+                              className="btn-icon delete"
+                              title="Delete"
+                              onClick={() => handleDelete(payment.id)}
+                              aria-label={`Delete payment for ${payment.serviceName}`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -599,10 +658,23 @@ export default function EBServicePaymentsManagement(): JSX.Element {
       </div>
 
       {selectedServiceRooms && (
-        <div className="rooms-modal-overlay" onClick={() => setSelectedServiceRooms(null)}>
-          <div className="rooms-modal-content" onClick={(e) => e.stopPropagation()}>
+        <div className="rooms-modal-overlay" onClick={() => setSelectedServiceRooms(null)} role="presentation">
+          <div
+            className="rooms-modal-content"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Rooms allocated to service ${selectedServiceRooms.serviceNumber}`}
+          >
             <div className="rooms-modal-header">
-              <h3>Rooms for Service Number: {selectedServiceRooms.serviceNumber}</h3>
+              <div className="rooms-modal-title">
+                <span>ROOM ALLOCATION</span>
+                <h3>Service {selectedServiceRooms.serviceNumber}</h3>
+                <p>Rooms linked to this electricity service</p>
+              </div>
+              <span className="rooms-modal-count">
+                {selectedServiceRooms.rooms.length} {selectedServiceRooms.rooms.length === 1 ? 'room' : 'rooms'}
+              </span>
               <button
                 type="button"
                 className="rooms-modal-close"
@@ -616,13 +688,23 @@ export default function EBServicePaymentsManagement(): JSX.Element {
               <ul className="rooms-list">
                 {selectedServiceRooms.rooms.map((room) => (
                   <li key={room.roomNumber}>
-                    <div className="room-item-main">Room {room.roomNumber}</div>
-                    <div className="room-item-meta">Last Reading Taken Date: {room.lastReadingDate ? formatDate(room.lastReadingDate) : 'No reading yet'}</div>
+                    <span className="room-item-icon" aria-hidden="true">⌂</span>
+                    <div className="room-item-details">
+                      <div className="room-item-main">Room {room.roomNumber}</div>
+                      <div className="room-item-meta">
+                        <span>Last meter reading</span>
+                        <strong>{room.lastReadingDate ? formatDate(room.lastReadingDate) : 'No reading yet'}</strong>
+                      </div>
+                    </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="rooms-empty">No rooms allocated for this service number.</p>
+              <div className="rooms-empty">
+                <span className="rooms-empty-icon" aria-hidden="true">⌂</span>
+                <strong>No rooms linked</strong>
+                <span>No rooms are currently allocated to this service.</span>
+              </div>
             )}
           </div>
         </div>

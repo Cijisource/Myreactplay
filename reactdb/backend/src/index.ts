@@ -1,5 +1,6 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import swaggerUi from 'swagger-ui-express';
 import { initializeDatabase, closeDatabase, getDatabaseConnectionInfo, getPool } from './database';
 import sql from 'mssql';
 import jwt from 'jsonwebtoken';
@@ -330,6 +331,17 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json());
+app.get('/api/openapi.yaml', (_req: Request, res: Response) => {
+  res.type('text/yaml').sendFile(path.resolve(__dirname, '../openapi.yaml'));
+});
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(undefined, {
+  customSiteTitle: 'Mansion API Documentation',
+  swaggerOptions: {
+    url: '/api/openapi.yaml',
+    filter: true,
+    displayRequestDuration: true,
+  },
+}));
 // Serve static files from complains folder via API path and direct path
 app.use('/api/complains', express.static(complainsDir));
 app.get('/api/complains/:fileName', async (req: Request, res: Response) => {
@@ -632,6 +644,11 @@ app.get('/api/diagnostic/table-updates', async (req: Request, res: Response) => 
             AND partitionStats.index_id IN (0, 1)
         ), 0) [rowCount],
         COALESCE((
+          SELECT SUM(partitionStats.reserved_page_count) * 8
+          FROM sys.dm_db_partition_stats partitionStats
+          WHERE partitionStats.object_id = t.object_id
+        ), 0) [tableSizeKb],
+        COALESCE((
           SELECT SUM(indexStats.user_updates)
           FROM sys.dm_db_index_usage_stats indexStats
           WHERE indexStats.database_id = DB_ID()
@@ -650,7 +667,7 @@ app.get('/api/diagnostic/table-updates', async (req: Request, res: Response) => 
 
     res.json({
       tables: result.recordset,
-      metadataNote: 'Rows updated is cumulative SQL Server index update activity since the relevant usage statistics were last reset.',
+      metadataNote: 'Table size is reserved storage, including indexes. Rows updated is cumulative SQL Server index update activity since the relevant usage statistics were last reset.',
     });
   } catch (error) {
     console.error('Get table update diagnostics error:', error);
@@ -1366,6 +1383,8 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
           latestPayment.screenshotUrl as screenshotUrl,
           latestPayment.folder as folder,
           latestPayment.modeOfPayment as modeOfPayment,
+          latestPayment.createdDate as paymentCreatedDate,
+          latestPayment.updatedDate as paymentUpdatedDate,
           ISNULL(CAST(monthlyTotals.totalRentReceived AS FLOAT), 0) as rentReceived,
           ISNULL(CAST(monthlyTotals.totalCharges AS FLOAT), 0) as recordedCharges,
           ISNULL(CAST(tenantServiceCharges.totalEbCharges AS FLOAT), 0) as ebCharges,
@@ -1427,7 +1446,9 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
             rcLatest.RentReceivedOn as rentReceivedOn,
             rcLatest.screenshoturl as screenshotUrl,
             rcLatest.folder as folder,
-            rcLatest.ModeofPayment as modeOfPayment
+            rcLatest.ModeofPayment as modeOfPayment,
+            rcLatest.CreatedDate as createdDate,
+            rcLatest.UpdatedDate as updatedDate
           FROM RentalCollection rcLatest
           WHERE rcLatest.OccupancyId = o.Id
             AND YEAR(CAST(rcLatest.RentReceivedOn AS DATE)) = @year
@@ -1647,6 +1668,92 @@ const requireRole = (allowedRoles: string[]) => {
 };
 
 // ==================== END MIDDLEWARE ====================
+
+const BLYNK_READING_RANGES = {
+  '1h': { bucketMinutes: 1 },
+  '2h': { bucketMinutes: 2 },
+  '3h': { bucketMinutes: 3 },
+  '6h': { bucketMinutes: 5 },
+  '1d': { bucketMinutes: 15 },
+  '1week': { bucketMinutes: 120 },
+  '15days': { bucketMinutes: 240 },
+  '1month': { bucketMinutes: 360 },
+  '6months': { bucketMinutes: 1440 },
+} as const;
+
+app.get('/api/water-tank/readings', verifyToken, requireRole(['admin', 'manager', 'utilities_manager']), async (req: Request, res: Response) => {
+  const range = typeof req.query.range === 'string' ? req.query.range : '1h';
+  const rangeConfig = Object.prototype.hasOwnProperty.call(BLYNK_READING_RANGES, range)
+    ? BLYNK_READING_RANGES[range as keyof typeof BLYNK_READING_RANGES]
+    : undefined;
+
+  if (!rangeConfig) {
+    return res.status(400).json({ error: 'Unsupported range. Choose one of the supported Blynk reading ranges.' });
+  }
+
+  try {
+    const request = getPool().request();
+    const result = await request
+      .input('range', sql.VarChar(16), range)
+      .input('bucketMinutes', sql.Int, rangeConfig.bucketMinutes)
+      .query(`
+        DECLARE @endDate datetime2(7) = SYSUTCDATETIME();
+        DECLARE @startDate datetime2(7) = CASE @range
+          WHEN '1h' THEN DATEADD(HOUR, -1, @endDate)
+          WHEN '2h' THEN DATEADD(HOUR, -2, @endDate)
+          WHEN '3h' THEN DATEADD(HOUR, -3, @endDate)
+          WHEN '6h' THEN DATEADD(HOUR, -6, @endDate)
+          WHEN '1d' THEN DATEADD(DAY, -1, @endDate)
+          WHEN '1week' THEN DATEADD(DAY, -7, @endDate)
+          WHEN '15days' THEN DATEADD(DAY, -15, @endDate)
+          WHEN '1month' THEN DATEADD(MONTH, -1, @endDate)
+          WHEN '6months' THEN DATEADD(MONTH, -6, @endDate)
+        END;
+
+        ;WITH BucketStarts AS (
+          SELECT @startDate AS bucketAt
+          UNION ALL
+          SELECT DATEADD(MINUTE, @bucketMinutes, bucketAt)
+          FROM BucketStarts
+          WHERE DATEADD(MINUTE, @bucketMinutes, bucketAt) < @endDate
+        )
+        SELECT
+          buckets.bucketAt AS timestamp,
+          sensors.deviceId AS deviceId,
+          sensors.pinName AS pinName,
+          latest.value_numeric AS value
+        FROM BucketStarts AS buckets
+        CROSS JOIN (VALUES
+          (1, 'V1'), (1, 'V2'), (1, 'V3'), (1, 'V4'), (1, 'V6'), (1, 'V9'),
+          (2, 'V10'), (2, 'V14'), (2, 'V13')
+        ) AS sensors(deviceId, pinName)
+        CROSS APPLY (
+          SELECT TOP (1) readings.value_numeric
+          FROM dbo.blynk_readings AS readings
+          WHERE readings.device_id = sensors.deviceId
+            AND readings.pin_name = sensors.pinName
+            AND readings.fetched_at >= buckets.bucketAt
+            AND readings.fetched_at < DATEADD(MINUTE, @bucketMinutes, buckets.bucketAt)
+            AND readings.fetched_at >= @startDate
+            AND readings.fetched_at <= @endDate
+            AND readings.value_numeric IS NOT NULL
+          ORDER BY readings.fetched_at DESC
+        ) AS latest
+        ORDER BY buckets.bucketAt ASC, sensors.deviceId ASC, sensors.pinName ASC
+        OPTION (MAXRECURSION 0)
+      `);
+
+    res.json({
+      range,
+      bucketMinutes: rangeConfig.bucketMinutes,
+      readings: result.recordset,
+    });
+  } catch (error) {
+    console.error('Get Blynk reading history error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve Blynk reading history', details: errorMessage });
+  }
+});
 
 type ChatMediaUpload = Express.Multer.File;
 const CHAT_MESSAGE_PAGE_SIZE = 100;
@@ -2070,6 +2177,116 @@ app.post('/api/chat/messages', verifyToken, (req: Request, res: Response) => {
   });
 });
 
+app.put('/api/chat/messages/:messageId', verifyToken, async (req: Request, res: Response) => {
+  const messageId = Number(req.params.messageId);
+  const userId = Number((req as any).user?.id);
+  const messageText = typeof req.body?.message === 'string' ? req.body.message.trim() : null;
+
+  if (!Number.isSafeInteger(messageId) || messageId < 1 || messageId > 2147483647) {
+    return res.status(400).json({ error: 'Message ID is invalid.' });
+  }
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(401).json({ error: 'User session is invalid.' });
+  }
+  if (messageText === null) {
+    return res.status(400).json({ error: 'Message text is required.' });
+  }
+  if (messageText.length > 4000) {
+    return res.status(400).json({ error: 'Messages cannot exceed 4,000 characters.' });
+  }
+
+  try {
+    const existing = await getPool().request()
+      .input('messageId', sql.Int, messageId)
+      .query(`
+        SELECT
+          UserId AS userId,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.ChatMessageMedia WHERE MessageId = @messageId
+          ) THEN 1 ELSE 0 END AS hasMedia
+        FROM dbo.ChatMessages
+        WHERE Id = @messageId
+      `);
+
+    if (!existing.recordset.length) {
+      return res.status(404).json({ error: 'Chat message not found.' });
+    }
+    if (Number(existing.recordset[0].userId) !== userId) {
+      return res.status(403).json({ error: 'You can only edit your own messages.' });
+    }
+    if (!messageText && !existing.recordset[0].hasMedia) {
+      return res.status(400).json({ error: 'A message must contain text or an attachment.' });
+    }
+
+    await getPool().request()
+      .input('messageId', sql.Int, messageId)
+      .input('userId', sql.Int, userId)
+      .input('messageText', sql.NVarChar(4000), messageText || null)
+      .query(`
+        UPDATE dbo.ChatMessages
+        SET MessageText = @messageText
+        WHERE Id = @messageId AND UserId = @userId
+      `);
+
+    return res.json({ id: messageId, message: messageText || null });
+  } catch (error) {
+    console.error('[Chat] Failed to update message:', error);
+    return res.status(500).json({ error: 'Failed to update chat message.' });
+  }
+});
+
+app.delete('/api/chat/messages/:messageId', verifyToken, async (req: Request, res: Response) => {
+  const messageId = Number(req.params.messageId);
+  const userId = Number((req as any).user?.id);
+
+  if (!Number.isSafeInteger(messageId) || messageId < 1 || messageId > 2147483647) {
+    return res.status(400).json({ error: 'Message ID is invalid.' });
+  }
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(401).json({ error: 'User session is invalid.' });
+  }
+
+  const transaction = new sql.Transaction(getPool());
+  try {
+    await transaction.begin();
+    const existing = await new sql.Request(transaction)
+      .input('messageId', sql.Int, messageId)
+      .query(`
+        SELECT UserId AS userId
+        FROM dbo.ChatMessages WITH (UPDLOCK, HOLDLOCK)
+        WHERE Id = @messageId
+      `);
+
+    if (!existing.recordset.length) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Chat message not found.' });
+    }
+    if (Number(existing.recordset[0].userId) !== userId) {
+      await transaction.rollback();
+      return res.status(403).json({ error: 'You can only delete your own messages.' });
+    }
+
+    await new sql.Request(transaction)
+      .input('messageId', sql.Int, messageId)
+      .query('UPDATE dbo.ChatMessages SET ParentMessageId = NULL WHERE ParentMessageId = @messageId');
+    await new sql.Request(transaction)
+      .input('messageId', sql.Int, messageId)
+      .input('userId', sql.Int, userId)
+      .query('DELETE FROM dbo.ChatMessages WHERE Id = @messageId AND UserId = @userId');
+
+    await transaction.commit();
+    return res.json({ id: messageId, deleted: true });
+  } catch (error) {
+    try {
+      await transaction.rollback();
+    } catch (rollbackError) {
+      console.error('[Chat] Failed to rollback message deletion:', rollbackError);
+    }
+    console.error('[Chat] Failed to delete message:', error);
+    return res.status(500).json({ error: 'Failed to delete chat message.' });
+  }
+});
+
 const CHAT_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 
 app.post('/api/chat/messages/:messageId/reactions', verifyToken, async (req: Request, res: Response) => {
@@ -2216,6 +2433,7 @@ app.get('/api/occupancy/links', verifyToken, requireRole(['admin', 'manager', 'a
         rd.Beds as beds,
         o.CheckInDate as checkInDate,
         o.CheckOutDate as checkOutDate,
+        o.CreatedDate as createdDate,
         o.UpdatedDate as updatedDate,
         ISNULL(CAST(o.RentFixed AS FLOAT), 0) as rentFixed,
         ISNULL(CAST(o.DepositReceived AS FLOAT), 0) as advanceCollected,
@@ -6023,6 +6241,8 @@ app.get('/api/guest-checkins/consolidated', async (req: Request, res: Response) 
           ISNULL(CAST(g.DepositAmount AS FLOAT), 0) as depositAmount,
           g.CheckInTime as checkInTime,
           g.CheckOutTime as checkOutTime,
+          g.CreatedDate as createdDate,
+          g.UpdatedDate as updatedDate,
           g.ProofUrl as proofUrl,
           g.PhotoUrl as photoUrl,
           g.Proof2Url as proof2Url,

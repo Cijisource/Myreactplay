@@ -162,6 +162,7 @@ export default function RentalCollectionDetails() {
   const [selectedIncomeOccupancyId, setSelectedIncomeOccupancyId] = useState<number | null>(null);
   const [tenantInfoPopup, setTenantInfoPopup] = useState<{
     open: boolean;
+    tenantId: number;
     tenantName: string;
     checkInDate: string;
     rentFixed: number | null;
@@ -171,6 +172,7 @@ export default function RentalCollectionDetails() {
     y: number;
   }>({
     open: false,
+    tenantId: 0,
     tenantName: '',
     checkInDate: '',
     rentFixed: null,
@@ -570,6 +572,21 @@ export default function RentalCollectionDetails() {
     fetchOccupancies();
     fetchCurrentMonthPayments();
   }, []);
+
+  useEffect(() => {
+    if (!showForm) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      document.querySelector('.payment-form-card')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }, 100);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [showForm, selectedOccupancyId]);
 
   useEffect(() => {
     if (selectedOccupancyId == null) {
@@ -1204,6 +1221,27 @@ export default function RentalCollectionDetails() {
                 const proofUrl = record.screenshotUrl
                   ? getProofUrl(record.screenshotUrl, record.rentReceivedOn, record.folder)
                   : null;
+                const paymentMode = (record.modeOfPayment || '').trim();
+                const normalizedPaymentMode = paymentMode.toLowerCase();
+                const compactPaymentMode = normalizedPaymentMode.replace(/\s+|\.|-/g, '');
+                const isUpiPayment =
+                  normalizedPaymentMode === 'upi' ||
+                  normalizedPaymentMode === 'upi payment' ||
+                  normalizedPaymentMode === 'upi transfer' ||
+                  normalizedPaymentMode === 'upi transfer payment' ||
+                  compactPaymentMode === 'upi' ||
+                  compactPaymentMode === 'upipayment' ||
+                  compactPaymentMode === 'upitransfer';
+                const isGpayOrUpiPayment =
+                  isUpiPayment ||
+                  normalizedPaymentMode === 'gpay' ||
+                  normalizedPaymentMode === 'google pay' ||
+                  normalizedPaymentMode === 'googlepay' ||
+                  normalizedPaymentMode === 'g-pay' ||
+                  normalizedPaymentMode === 'g. pay' ||
+                  normalizedPaymentMode === 'g.pay' ||
+                  compactPaymentMode === 'gpay' ||
+                  compactPaymentMode === 'googlepay';
                 const effectiveReceived = getEffectiveReceived(
                   Number(record.rentReceived || 0),
                   Boolean(record.rentReceivedOn) || Number(record.rentReceived || 0) > 0,
@@ -1255,33 +1293,13 @@ export default function RentalCollectionDetails() {
                       </td>
                     )}
                     <td className="payment-proof-cell">
-                      {proofUrl ? (
-                        <button
-                          type="button"
-                          className="payment-proof-thumb-button"
-                          title="Preview payment proof"
-                          aria-label={`Preview payment proof for ${record.tenantName}`}
-                          onClick={(event) =>
-                            handleProofOpen(
-                              event,
-                              proofUrl,
-                              `Payment proof screenshot for ${record.tenantName}`
-                            )
-                          }
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              openProofPreview(
-                                proofUrl,
-                                `Payment proof screenshot for ${record.tenantName}`
-                              );
-                            }
-                          }}
-                        >
-                          <img
-                            src={proofUrl}
-                            alt={`Payment proof screenshot for ${record.tenantName}`}
-                            className="payment-history-thumb"
+                      <div className="proof-cell-content">
+                        {proofUrl ? (
+                          <button
+                            type="button"
+                            className="payment-proof-thumb-button"
+                            title="Preview payment proof"
+                            aria-label={`Preview payment proof for ${record.tenantName}`}
                             onClick={(event) =>
                               handleProofOpen(
                                 event,
@@ -1289,11 +1307,50 @@ export default function RentalCollectionDetails() {
                                 `Payment proof screenshot for ${record.tenantName}`
                               )
                             }
-                          />
-                        </button>
-                      ) : (
-                        <span className="no-proof">-</span>
-                      )}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                openProofPreview(
+                                  proofUrl,
+                                  `Payment proof screenshot for ${record.tenantName}`
+                                );
+                              }
+                            }}
+                          >
+                            <img
+                              src={proofUrl}
+                              alt={`Payment proof screenshot for ${record.tenantName}`}
+                              className="payment-history-thumb"
+                              onClick={(event) =>
+                                handleProofOpen(
+                                  event,
+                                  proofUrl,
+                                  `Payment proof screenshot for ${record.tenantName}`
+                                )
+                              }
+                            />
+                          </button>
+                        ) : (
+                          <span className="no-proof">-</span>
+                        )}
+                        {isCurrentMonthRecord && paymentMode && !isGpayOrUpiPayment && (
+                          <button
+                            type="button"
+                            className="view-income-transactions-btn"
+                            onClick={() => {
+                              setSelectedIncomeRoom(record.roomNumber);
+                              setSelectedIncomeOccupancyId(record.occupancyId);
+                              setShowIncomeTransactions(true);
+                            }}
+                            title="View current-month income transactions"
+                            aria-label="View current-month income transactions"
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1305,6 +1362,14 @@ export default function RentalCollectionDetails() {
         </table>
       </div>
     );
+  };
+
+  const openAddPaymentForRoom = (item: MonthlyPaymentStatus) => {
+    setActiveTab('collection');
+    setSelectedRoomNumber(normalizeRoomNumber(item.roomNumber));
+    setSelectedOccupancyId(item.occupancyId);
+    setError(null);
+    setShowForm(true);
   };
 
   const openPaymentHistoryPopup = async (event: React.MouseEvent<HTMLButtonElement>, item: MonthlyPaymentStatus) => {
@@ -1358,6 +1423,7 @@ export default function RentalCollectionDetails() {
     const occupancyDetails = occupancyDetailMap[item.occupancyId];
     setTenantInfoPopup({
       open: true,
+      tenantId: item.tenantId,
       tenantName: item.tenantName,
       checkInDate: occupancyDetails?.checkInDate || item.checkInDate || 'N/A',
       rentFixed: occupancyDetails?.rentFixed ?? item.rentFixed ?? null,
@@ -1370,6 +1436,14 @@ export default function RentalCollectionDetails() {
 
   const closeTenantInfoPopup = () => {
     setTenantInfoPopup((prev) => ({ ...prev, open: false }));
+  };
+
+  const openTenantInManagement = () => {
+    const tenantId = tenantInfoPopup.tenantId;
+    closeTenantInfoPopup();
+    window.dispatchEvent(new CustomEvent('app:view-tenant-in-management', {
+      detail: { tenantId }
+    }));
   };
 
   const formatReviewSavedDate = (value: string | null): string | null => {
@@ -2033,8 +2107,8 @@ export default function RentalCollectionDetails() {
               <table className="payment-table current-month-table compact-grid">
                 <thead>
                   <tr>
-                    <th>Tenant</th>
                     <th>Room</th>
+                    <th>Tenant</th>
                     <th>Check-Out</th>
                     <th>Pro-Rata Rent</th>
                     <th>Charges (EB)</th>
@@ -2074,6 +2148,17 @@ export default function RentalCollectionDetails() {
                         key={item.occupancyId}
                         className={`${isShop ? 'shop-row' : ''} ${tenantReviewDecision ? `review-${tenantReviewDecision}` : 'review-pending'}`.trim()}
                       >
+                        <td className={isShop ? 'shop-cell' : ''}>
+                          <button
+                            type="button"
+                            className="room-number-payment-button"
+                            onClick={() => openAddPaymentForRoom(item)}
+                            title={`Add payment for Room ${item.roomNumber}`}
+                            aria-label={`Add payment for Room ${item.roomNumber}`}
+                          >
+                            {item.roomNumber}
+                          </button>
+                        </td>
                         <td className="tenant-cell">
                           <div className="tenant-name-with-info">
                             <strong>{item.tenantName}</strong>
@@ -2089,15 +2174,17 @@ export default function RentalCollectionDetails() {
                             <button
                               type="button"
                               className="tenant-info-button"
-                              title="Tenant details"
-                              aria-label={`Show tenant details for ${item.tenantName}`}
+                              title="View tenant details"
+                              aria-label={`View tenant details for ${item.tenantName}`}
                               onClick={(event) => openTenantInfoPopup(event, item)}
                             >
-                              ℹ
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+                                <circle cx="12" cy="12" r="2.5" />
+                              </svg>
                             </button>
                           </div>
                         </td>
-                        <td className={isShop ? 'shop-cell' : ''}><strong>{item.roomNumber}</strong></td>
                         <td className="checkout-cell">
                           <div className="checkout-cell-content">
                             {item.checkOutDate
@@ -2228,6 +2315,7 @@ export default function RentalCollectionDetails() {
                                   type="button"
                                   className={`review-icon-button approve ${review.decision === 'approved' ? 'active' : ''}`}
                                   onClick={() => handleTenantReviewDecision(item.occupancyId, 'approved')}
+                                  aria-label={`Approve ${item.tenantName}`}
                                   aria-pressed={review.decision === 'approved'}
                                   title={canChangeReviewStatus ? `Approve ${item.tenantName}` : 'Managers can update comments only'}
                                   disabled={isSavingReview || !canChangeReviewStatus}
@@ -2238,6 +2326,7 @@ export default function RentalCollectionDetails() {
                                   type="button"
                                   className={`review-icon-button reject ${review.decision === 'rejected' ? 'active' : ''}`}
                                   onClick={() => handleTenantReviewDecision(item.occupancyId, 'rejected')}
+                                  aria-label={`Reject ${item.tenantName}`}
                                   aria-pressed={review.decision === 'rejected'}
                                   title={canChangeReviewStatus ? `Reject ${item.tenantName}` : 'Managers can update comments only'}
                                   disabled={isSavingReview || !canChangeReviewStatus}
@@ -2367,14 +2456,28 @@ export default function RentalCollectionDetails() {
           >
             <div className="tenant-info-popover-header">
               <strong>{tenantInfoPopup.tenantName}</strong>
-              <button
-                type="button"
-                className="tenant-info-popover-close"
-                onClick={closeTenantInfoPopup}
-                aria-label="Close tenant details"
-              >
-                ✕
-              </button>
+              <div className="tenant-info-popover-header-actions">
+                <button
+                  type="button"
+                  className="tenant-info-popover-view"
+                  onClick={openTenantInManagement}
+                  title="Open tenant in Tenant Management"
+                  aria-label={`Open ${tenantInfoPopup.tenantName} in Tenant Management`}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M14 4h6v6M20 4l-9 9" />
+                    <path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="tenant-info-popover-close"
+                  onClick={closeTenantInfoPopup}
+                  aria-label="Close tenant details"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div className="tenant-info-popover-body">
               <div className="tenant-info-row">
@@ -2612,87 +2715,15 @@ export default function RentalCollectionDetails() {
                   <option value="checkout">CheckOut</option>
                 </select>
               </div>
-
-              {editingRecord.screenshotUrl && !editFormData.screenshot && (
-                <div className="current-image-section">
-                  <h3>Current Payment Proof</h3>
-                  <img 
-                    src={getProofUrl(editingRecord.screenshotUrl, editingRecord.rentReceivedOn, editingRecord.folder)} 
-                    alt="Current payment proof" 
-                    className="current-image"
-                  />
-                  <p className="image-note">Upload a new image below to replace it</p>
-                </div>
-              )}
-
-              <div className="edit-form-group full-width">
-                <label htmlFor="editScreenshot">
-                  {editingRecord.screenshotUrl ? 'Replace Payment Proof' : 'Add Payment Proof (Screenshot)'}
-                </label>
-                <div className="file-input-wrapper">
-                  <input
-                    type="file"
-                    id="editScreenshot"
-                    name="editScreenshot"
-                    accept="image/*"
-                    onChange={handleEditFileChange}
-                  />
-                  <div className="file-label">
-                    {editFormData.screenshot ? (
-                      <>
-                        <span>✓ {editFormData.screenshot.name}</span>
-                        <small>Click to change</small>
-                      </>
-                    ) : (
-                      <>
-                        <span>📎 {editingRecord.screenshotUrl ? 'Replace' : 'Attach'} Payment Proof</span>
-                        <small>JPG, PNG up to 5MB</small>
-                      </>
-                    )}
-                  </div>
-                </div>
-                {editPreviewUrl && (
-                  <div className="file-preview">
-                    <h4>New Image Preview</h4>
-                    <img src={editPreviewUrl} alt="Payment proof preview" />
-                    <button
-                      type="button"
-                      className="remove-preview-btn"
-                      onClick={() => {
-                        setEditFormData(prev => ({ ...prev, screenshot: null }));
-                        setEditPreviewUrl(null);
-                      }}
-                    >
-                      ✕ Remove
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
 
-            {uploadProgress > 0 && uploadProgress < 100 && (
-              <div className="progress-section">
-                <div className="progress-bar">
-                  <div className="progress-fill" style={{ width: `${uploadProgress}%` }}></div>
-                </div>
-                <p className="progress-text">Uploading... {uploadProgress}%</p>
-              </div>
-            )}
-
-            <div className="edit-modal-buttons">
-              <button 
-                className="edit-save-btn"
-                onClick={handleSaveEdit}
-                disabled={loading}
-              >
-                {loading ? '⏳ Saving...' : '💾 Save Changes'}
-              </button>
-              <button 
-                className="edit-cancel-btn"
+            <div className="edit-form-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
                 onClick={handleCancelEdit}
-                disabled={loading}
               >
-                ✕ Cancel
+                Cancel
               </button>
             </div>
           </div>
@@ -2703,3 +2734,4 @@ export default function RentalCollectionDetails() {
     </div>
   );
 }
+            

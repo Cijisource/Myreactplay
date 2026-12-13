@@ -776,3 +776,134 @@
     min-width: 680px;
   }
 }
+
+.service-header-count {
+  min-width: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dbeafe;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.service-header-count strong {
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.service-container .search-results-info {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.service-container .services-table .service-id-cell span,
+.service-container .services-table .meter-id-cell span,
+.service-container .services-table .service-load-cell span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.service-container .services-table .service-id-cell span {
+  border-color: #dbeafe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-variant-numeric: tabular-nums;
+}
+
+.service-container .services-table .meter-id-cell span {
+  background: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+
+.service-container .services-table .service-load-cell span {
+  border-color: #e9d5ff;
+  background: #faf5ff;
+  color: #7e22ce;
+}
+
+.service-container .services-table .badge {
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.service-container .services-table .badge-domestic,
+.service-container .services-table .badge-agriculture {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.service-container .services-table .badge-commercial {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.service-container .services-table .badge-industrial {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.service-container .services-table .badge-others {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+@media (max-width: 768px) {
+  .service-header-count {
+    min-width: 92px;
+    padding: 8px 10px;
+  }
+
+  .service-header-count strong {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .service-header-count {
+    width: 100%;
+    min-height: 54px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 9px;
+    text-align: left;
+  }
+
+  .service-header-count strong {
+    font-size: 18px;
+  }
+}

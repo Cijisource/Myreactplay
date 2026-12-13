@@ -4,6 +4,7 @@ import './styles/mobile.css';
 //import RentalCollection from './components/RentalCollection';
 import RentalCollectionDetails from './components/RentalCollectionDetails';
 import Diagnostic from './components/Diagnostic';
+import ReleaseNotes from './components/ReleaseNotes';
 import TenantManagement from './components/TenantManagement';
 import RoomOccupancy from './components/RoomOccupancy';
 import RoomManagement from './components/RoomManagement';
@@ -27,8 +28,9 @@ import { AuthProvider, useAuth } from './components/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import type { SearchField } from './components/TenantSearchFilters';
 import Chat from './components/Chat';
+import NotificationCenter from './components/NotificationCenter';
 
-type Page = 'home' | 'chat' | 'diagnostic' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
+type Page = 'home' | 'chat' | 'diagnostic' | 'release-notes' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
 
 type NavItem = {
   page: Page;
@@ -47,6 +49,7 @@ const SCREEN_ROLES: Record<Page, string[]> = {
   home: [],
   chat: [],
   diagnostic: ['admin'],
+  'release-notes': ['admin'],
   'rental-collection': ['admin', 'manager', 'accountant', 'property_manager'],
   tenants: ['admin', 'manager', 'property_manager', 'accountant'],
   occupancy: ['admin', 'manager', 'property_manager', 'utilities_manager'],
@@ -115,7 +118,8 @@ const NAV_GROUPS: NavGroup[] = [
       { page: 'users', label: 'Users', roles: SCREEN_ROLES.users },
       { page: 'roles', label: 'Roles & Access', roles: SCREEN_ROLES.roles },
       { page: 'stock', label: 'Stock', roles: SCREEN_ROLES.stock },
-      { page: 'diagnostic', label: 'Diagnostic', roles: SCREEN_ROLES.diagnostic }
+      { page: 'diagnostic', label: 'Diagnostic', roles: SCREEN_ROLES.diagnostic },
+      { page: 'release-notes', label: 'Release Notes', roles: SCREEN_ROLES['release-notes'] }
     ]
   }
 ];
@@ -133,8 +137,18 @@ type TenantSearchRequest = {
   requestId: number;
 };
 
+type TenantSelectionRequest = {
+  tenantId: number;
+  requestId: number;
+};
+
 type TenantCreateRequest = {
   roomId: number;
+  requestId: number;
+};
+
+type GuestCheckinRoomRequest = {
+  roomNumber: string;
   requestId: number;
 };
 
@@ -143,8 +157,12 @@ function AppContent() {
   const currentPageRef = useRef<Page>('home');
   const previousPageRef = useRef<Page>('home');
   const [tenantSearchRequest, setTenantSearchRequest] = useState<TenantSearchRequest | null>(null);
+  const [tenantSelectionRequest, setTenantSelectionRequest] = useState<TenantSelectionRequest | null>(null);
   const [tenantCreateRequest, setTenantCreateRequest] = useState<TenantCreateRequest | null>(null);
+  const tenantSelectionRequestIdRef = useRef(0);
   const tenantCreateRequestIdRef = useRef(0);
+  const [guestCheckinRoomRequest, setGuestCheckinRoomRequest] = useState<GuestCheckinRoomRequest | null>(null);
+  const guestCheckinRoomRequestIdRef = useRef(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(() => getGroupKeyForPage('home'));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -173,6 +191,25 @@ function AppContent() {
     });
     navigateToPage('tenants');
     setActiveGroupKey(getGroupKeyForPage('tenants'));
+    setMobileMenuOpen(false);
+    setUserMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openGuestCheckinForRoom = (roomNumber: string) => {
+    const normalizedRoomNumber = String(roomNumber || '')
+      .trim()
+      .replace(/\s+\d+\/\d+\s*$/, '')
+      .replace(/^room\s+/i, '')
+      .trim();
+
+    guestCheckinRoomRequestIdRef.current += 1;
+    setGuestCheckinRoomRequest({
+      roomNumber: normalizedRoomNumber,
+      requestId: guestCheckinRoomRequestIdRef.current
+    });
+    navigateToPage('guest-checkin');
+    setActiveGroupKey(getGroupKeyForPage('guest-checkin'));
     setMobileMenuOpen(false);
     setUserMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -292,6 +329,30 @@ function AppContent() {
     };
   }, []);
 
+  useEffect(() => {
+    const handleTenantViewNavigation = (event: Event) => {
+      const customEvent = event as CustomEvent<{ tenantId?: number }>;
+      const tenantId = Number(customEvent.detail?.tenantId);
+      if (!Number.isSafeInteger(tenantId) || tenantId <= 0) return;
+
+      tenantSelectionRequestIdRef.current += 1;
+      setTenantSelectionRequest({
+        tenantId,
+        requestId: tenantSelectionRequestIdRef.current,
+      });
+      navigateToPage('tenants');
+      setActiveGroupKey(getGroupKeyForPage('tenants'));
+      setMobileMenuOpen(false);
+      setUserMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('app:view-tenant-in-management', handleTenantViewNavigation);
+    return () => {
+      window.removeEventListener('app:view-tenant-in-management', handleTenantViewNavigation);
+    };
+  }, []);
+
   // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -391,7 +452,13 @@ function AppContent() {
   const visibleNavGroups = NAV_GROUPS
     .map(group => ({
       ...group,
-      items: group.items.filter(hasAccessToItem)
+      items: group.items
+        .filter(hasAccessToItem)
+        .sort((firstItem, secondItem) => {
+          if (firstItem.page === 'home') return -1;
+          if (secondItem.page === 'home') return 1;
+          return firstItem.label.localeCompare(secondItem.label);
+        })
     }))
     .filter(group => group.items.length > 0);
 
@@ -419,6 +486,14 @@ function AppContent() {
       );
     }
 
+    if (currentPage === 'release-notes') {
+      return (
+        <ProtectedRoute requiredRoles={SCREEN_ROLES['release-notes']}>
+          <ReleaseNotes />
+        </ProtectedRoute>
+      );
+    }
+
     if (currentPage === 'rental-collection') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES['rental-collection']}>
@@ -431,6 +506,7 @@ function AppContent() {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.tenants}>
           <TenantManagement
+            tenantSelectionRequest={tenantSelectionRequest}
             tenantSearchRequest={tenantSearchRequest}
             tenantCreateRequest={tenantCreateRequest}
             onTenantCreateRequestHandled={(requestId) => {
@@ -446,7 +522,10 @@ function AppContent() {
     if (currentPage === 'occupancy') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.occupancy}>
-          <RoomOccupancy onAddTenantForRoom={openTenantFormForRoom} />
+          <RoomOccupancy
+            onAddTenantForRoom={openTenantFormForRoom}
+            onShowTemporaryGuestForRoom={openGuestCheckinForRoom}
+          />
         </ProtectedRoute>
       );
     }
@@ -534,7 +613,14 @@ function AppContent() {
     if (currentPage === 'guest-checkin') {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES['guest-checkin']}>
-          <GuestCheckinManagement />
+          <GuestCheckinManagement
+            roomSelectionRequest={guestCheckinRoomRequest}
+            onRoomSelectionRequestHandled={(requestId) => {
+              setGuestCheckinRoomRequest((currentRequest) =>
+                currentRequest?.requestId === requestId ? null : currentRequest
+              );
+            }}
+          />
         </ProtectedRoute>
       );
     }
@@ -687,37 +773,40 @@ function AppContent() {
                 <button 
                   className="dropdown-logout-btn"
                   onClick={() => {
-                    setUserMenuOpen(false);
                     logout();
                   }}
                 >
-                  Sign Out
+                  Logout
                 </button>
               </div>
             )}
           </div>
+          <NotificationCenter
+            onNavigate={(page) => {
+              navigateToPage(page);
+              setActiveGroupKey(getGroupKeyForPage(page));
+              setMobileMenuOpen(false);
+              setUserMenuOpen(false);
+            }}
+          />
         </div>
       </div>
-      
-      <div className={currentPage === 'home' ? 'main-content' : 'main-content with-top-space'}>
+
+      <main className="main-content">
         {renderPage()}
-      </div>
+      </main>
+
       {currentPage !== 'chat' && (
         <button
           className="floating-chat-launcher"
           type="button"
+          onClick={() => navigateToPage('chat')}
           aria-label="Open team chat"
           title="Open team chat"
-          onClick={() => {
-            navigateToPage('chat');
-            setMobileMenuOpen(false);
-            setUserMenuOpen(false);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" />
-            <path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" />
+            <path d="M8 11h.01M12 11h.01M16 11h.01" />
           </svg>
           <span className="floating-chat-tooltip" aria-hidden="true">Team chat</span>
         </button>
@@ -726,12 +815,10 @@ function AppContent() {
   );
 }
 
-function App() {
+export default function App() {
   return (
     <AuthProvider>
       <AppContent />
     </AuthProvider>
   );
 }
-
-export default App;

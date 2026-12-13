@@ -29,6 +29,24 @@ const api: AxiosInstance = axios.create({
   },
 });
 
+export type BlynkReadingsRange =
+  | '1h'
+  | '2h'
+  | '3h'
+  | '6h'
+  | '1d'
+  | '1week'
+  | '15days'
+  | '1month'
+  | '6months';
+
+export interface BlynkReadingPoint {
+  timestamp: string;
+  deviceId: number;
+  pinName: string;
+  value: number;
+}
+
 const ACCESS_TOKEN_KEY = 'authToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
 const USER_KEY = 'user';
@@ -485,9 +503,15 @@ export const getComplaintFileUrl = (filePath: string): string => {
 };
 
 export const apiService = {
+  getApiBaseUrl: () => new URL(API_URL, window.location.origin).toString(),
   getHealth: () => api.get('/health'),
   getDatabaseStatus: () => api.get('/database/status'),
   getTables: () => api.get('/tables'),
+  getBlynkReadings: (range: BlynkReadingsRange) =>
+    api.get<{ range: BlynkReadingsRange; bucketMinutes: number; readings: BlynkReadingPoint[] }>(
+      '/water-tank/readings',
+      { params: { range } }
+    ),
 
   // Chat APIs
   getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>
@@ -509,6 +533,10 @@ export const apiService = {
       (responseText) => JSON.parse(responseText),
       onProgress
     ),
+  updateChatMessage: (messageId: number, message: string) =>
+    api.put(`/chat/messages/${messageId}`, { message }),
+  deleteChatMessage: (messageId: number) =>
+    api.delete(`/chat/messages/${messageId}`),
   toggleChatMessageReaction: (messageId: number, emoji: string) =>
     api.post(`/chat/messages/${messageId}/reactions`, { emoji }),
   getChatMedia: (mediaId: number) => api.get(`/chat/media/${mediaId}`, { responseType: 'blob' }),
@@ -732,30 +760,25 @@ export const apiService = {
       rentAmount?: number;
       depositAmount?: number;
       checkInTime?: string;
-      checkOutTime?: string;
+      checkOutTime?: string | null;
       proofUrl?: string;
       photoUrl?: string;
     }
   ) => api.put(`/daily-status/${statusId}/guest-checkins/${guestCheckinId}`, data),
   deleteDailyGuestCheckin: (statusId: number, guestCheckinId: number) =>
     api.delete(`/daily-status/${statusId}/guest-checkins/${guestCheckinId}`),
-  uploadGuestCheckinFiles: (statusId: number, guestCheckinId: number, formData: FormData) => {
-    const token = localStorage.getItem('token');
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    return fetchWithAuthRetry(`${API_URL}/daily-status/${statusId}/guest-checkins/${guestCheckinId}/upload`, {
-      method: 'POST',
-      headers,
-      body: formData
-    }).then(response => {
-      if (!response.ok) {
-        throw new Error(`Upload failed with status ${response.status}`);
-      }
-      return response.json();
-    }).then(data => ({ data }));
-  },
+  uploadGuestCheckinFiles: (
+    statusId: number,
+    guestCheckinId: number,
+    formData: FormData,
+    onProgress?: (progress: number) => void
+  ) => xhrRequestWithAuthRetry(
+    'POST',
+    `${API_URL}/daily-status/${statusId}/guest-checkins/${guestCheckinId}/upload`,
+    formData,
+    (responseText) => JSON.parse(responseText),
+    onProgress
+  ),
   uploadGuestCheckinFile: (
     statusId: number,
     guestCheckinId: number,

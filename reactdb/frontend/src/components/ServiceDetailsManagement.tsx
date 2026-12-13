@@ -179,6 +179,10 @@ export default function ServiceDetailsManagement(): JSX.Element {
           <h3>EB Service Directory</h3>
           <p>Maintain consumer, meter, load and service category information.</p>
         </div>
+        <div className="service-header-count" aria-label={`${services.length} registered services`}>
+          <strong>{services.length}</strong>
+          <span>Registered services</span>
+        </div>
         <button 
           className="btn btn-primary service-add-button"
           onClick={() => {
@@ -321,11 +325,11 @@ export default function ServiceDetailsManagement(): JSX.Element {
             className="search-input"
           />
         </div>
-        {searchTerm && (
-          <div className="search-results-info">
-            Found {filteredServices.length} result{filteredServices.length !== 1 ? 's' : ''}
-          </div>
-        )}
+        <div className="search-results-info" aria-live="polite">
+          {searchTerm
+            ? `Showing ${filteredServices.length} matching service${filteredServices.length !== 1 ? 's' : ''}`
+            : `Showing all ${services.length} service${services.length !== 1 ? 's' : ''}`}
+        </div>
       </div>
 
       {/* Services List */}
@@ -335,22 +339,22 @@ export default function ServiceDetailsManagement(): JSX.Element {
             <table className="services-table">
               <thead>
                 <tr>
-                  <th>Consumer Name</th>
-                  <th>Consumer No</th>
-                  <th>Meter No</th>
-                  <th>Load</th>
-                  <th>Service Category</th>
-                  <th>Created Date</th>
-                  <th>Actions</th>
+                  <th scope="col">Consumer Name</th>
+                  <th scope="col">Consumer No</th>
+                  <th scope="col">Meter No</th>
+                  <th scope="col">Load</th>
+                  <th scope="col">Service Category</th>
+                  <th scope="col">Created Date</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredServices.map(service => (
                   <tr key={service.id}>
                     <td className="bold">{service.consumerName}</td>
-                    <td>{service.consumerNo}</td>
-                    <td>{service.meterNo}</td>
-                    <td>{service.load}</td>
+                    <td className="service-id-cell"><span>{service.consumerNo}</span></td>
+                    <td className="meter-id-cell"><span>{service.meterNo}</span></td>
+                    <td className="service-load-cell"><span>{service.load}</span></td>
                     <td>
                       <span className={`badge badge-${service.serviceCategory.toLowerCase()}`}>
                         {service.serviceCategory}

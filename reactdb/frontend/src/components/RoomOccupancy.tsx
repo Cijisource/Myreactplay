@@ -59,6 +59,7 @@ interface RoomOccupancyProps {
   mode?: 'occupancy' | 'analysis';
   hideHeaderAndTabs?: boolean;
   onAddTenantForRoom?: (roomId: number) => void;
+  onShowTemporaryGuestForRoom?: (roomNumber: string) => void;
 }
 
 const REVENUE_PIE_COLORS = [
@@ -126,7 +127,8 @@ const getEffectiveDaysInYear = (
 export default function RoomOccupancy({
   mode = 'occupancy',
   hideHeaderAndTabs = false,
-  onAddTenantForRoom
+  onAddTenantForRoom,
+  onShowTemporaryGuestForRoom
 }: RoomOccupancyProps): JSX.Element {
   const { hasAnyRole } = useAuth();
   const canAccessOccupancy = hasAnyRole(['admin', 'manager', 'property_manager', 'utilities_manager']);
@@ -1068,14 +1070,23 @@ export default function RoomOccupancy({
                       <div className="occupancy-room-circle">
                         <span className="room-status-dot" aria-hidden="true" />
                         {room.hasTemporaryGuest && (
-                          <span className="temporary-guest-indicator" title="Temporary guest checked in" aria-label="Temporary guest checked in">
+                          <button
+                            type="button"
+                            className="temporary-guest-indicator"
+                            title="Show temporary guest checked in"
+                            aria-label={`Show temporary guest checked in for Room ${room.roomNumber}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onShowTemporaryGuestForRoom?.(room.roomNumber);
+                            }}
+                          >
                             <svg viewBox="0 0 24 24" aria-hidden="true">
                               <circle cx="10" cy="7" r="3.5" />
                               <path d="M3.5 19v-1a6.5 6.5 0 0 1 13 0v1" />
                               <circle cx="18" cy="17" r="4" />
                               <path d="M18 15v2l1.3.8" />
                             </svg>
-                          </span>
+                          </button>
                         )}
                         <span className="room-number-only">{room.roomNumber}</span>
                         <span className="room-status-label">{room.isOccupied ? 'Occupied' : 'Vacant'}</span>
@@ -1115,7 +1126,11 @@ export default function RoomOccupancy({
                           {room.isOccupied ? 'Occupied' : 'Vacant'}
                         </span>
                         {room.hasTemporaryGuest && (
-                          <span className="popup-temporary-guest">
+                          <button
+                            type="button"
+                            className="popup-temporary-guest"
+                            onClick={() => onShowTemporaryGuestForRoom?.(room.roomNumber)}
+                          >
                             <svg viewBox="0 0 24 24" aria-hidden="true">
                               <circle cx="10" cy="7" r="3.5" />
                               <path d="M3.5 19v-1a6.5 6.5 0 0 1 13 0v1" />
@@ -1123,7 +1138,7 @@ export default function RoomOccupancy({
                               <path d="M18 15v2l1.3.8" />
                             </svg>
                             Temporary guest checked in
-                          </span>
+                          </button>
                         )}
                         {!room.isOccupied && (
                           <span className="popup-vacancy-aging">Vacancy: {calculateVacancyAging(room.lastCheckOutDate)}</span>
@@ -1149,9 +1164,10 @@ export default function RoomOccupancy({
                         </div>
                       ) : (
                         <div className="room-vacant-info compact-vacant-popup">
-                          <p className="vacant-message">No tenant assigned</p>
-                          <p className="vacant-action">Ready for new occupant</p>
-                          <p className="vacancy-aging">⏱️ {calculateVacancyAging(room.lastCheckOutDate)}</p>
+                          <p className="vacant-room-message">This room is currently vacant.</p>
+                          {calculateVacancyAging(room.lastCheckOutDate) && (
+                            <p>Vacancy: {calculateVacancyAging(room.lastCheckOutDate)}</p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1160,9 +1176,8 @@ export default function RoomOccupancy({
                 </Fragment>
               ))
             ) : (
-              <div className="no-results">
-                <p>📭 No rooms found matching your criteria</p>
-                <p>Try adjusting your search or filter settings</p>
+              <div className="no-results-message">
+                <p>No rooms found for the selected filters.</p>
               </div>
             )}
           </div>

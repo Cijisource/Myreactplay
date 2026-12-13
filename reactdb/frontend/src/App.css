@@ -244,11 +244,21 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 6px;
   overflow: visible;
   position: relative;
   z-index: 1001;
   clip-path: none;
   margin-left: auto;
+}
+
+.header-right .notification-center {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  display: flex !important;
+  visibility: visible;
+  opacity: 1;
 }
 
 /* Header Navigation */

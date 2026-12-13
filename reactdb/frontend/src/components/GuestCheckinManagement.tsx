@@ -344,6 +344,14 @@ const mergeGuestHistory = (
   );
 };
 
+const normalizeGuestRoomNumber = (value: string | null | undefined): string =>
+  String(value || '')
+    .trim()
+    .replace(/^room\s+/i, '')
+    .replace(/\s+\d+\/\d+\s*$/, '')
+    .trim()
+    .toLowerCase();
+
 const getDateInputValue = (date: Date): string => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -619,7 +627,20 @@ function GuestFileUploadSection({ guest, uploading, uploadProgress, onUpload }: 
   );
 }
 
-export default function GuestCheckinManagement() {
+interface GuestCheckinRoomSelectionRequest {
+  roomNumber: string;
+  requestId: number;
+}
+
+interface GuestCheckinManagementProps {
+  roomSelectionRequest?: GuestCheckinRoomSelectionRequest | null;
+  onRoomSelectionRequestHandled?: (requestId: number) => void;
+}
+
+export default function GuestCheckinManagement({
+  roomSelectionRequest,
+  onRoomSelectionRequestHandled
+}: GuestCheckinManagementProps = {}) {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('admin');
 
@@ -662,6 +683,7 @@ export default function GuestCheckinManagement() {
   const [success, setSuccess] = useState<string | null>(null);
   const [checkoutDates, setCheckoutDates] = useState<Record<number, string>>({});
   const [phoneFilter, setPhoneFilter] = useState('');
+  const [roomFilter, setRoomFilter] = useState('');
   const [guestSearchResults, setGuestSearchResults] = useState<{
     query: string;
     guests: GuestCheckIn[];
@@ -957,14 +979,31 @@ export default function GuestCheckinManagement() {
 
   const filteredGuestCheckins = useMemo(() => {
     const trimmedFilter = phoneFilter.trim().toLowerCase();
-    if (!trimmedFilter) {
-      return guestCheckins;
+    const trimmedRoomFilter = normalizeGuestRoomNumber(roomFilter);
+    let roomFiltered = guestCheckins;
+
+    if (trimmedRoomFilter) {
+      roomFiltered = roomFiltered.filter((guest) =>
+        normalizeGuestRoomNumber(guest.visitingRoomNo) === trimmedRoomFilter
+      );
     }
 
-    return guestSearchResults?.query.toLowerCase() === trimmedFilter
+    if (!trimmedFilter) {
+      return roomFiltered;
+    }
+
+    const phoneFiltered = guestSearchResults?.query.toLowerCase() === trimmedFilter
       ? guestSearchResults.guests
       : [];
-  }, [guestCheckins, guestSearchResults, phoneFilter]);
+
+    if (!trimmedRoomFilter) {
+      return phoneFiltered;
+    }
+
+    return phoneFiltered.filter((guest) =>
+      normalizeGuestRoomNumber(guest.visitingRoomNo) === trimmedRoomFilter
+    );
+  }, [guestCheckins, guestSearchResults, phoneFilter, roomFilter]);
 
   const orderedGuestCheckins = useMemo(
     () => [...filteredGuestCheckins].sort(
@@ -994,7 +1033,7 @@ export default function GuestCheckinManagement() {
 
   useEffect(() => {
     setVisibleGuestCount(GUEST_CHECKIN_PAGE_SIZE);
-  }, [viewMode, selectedDate, phoneFilter]);
+  }, [viewMode, selectedDate, phoneFilter, roomFilter]);
 
   const fetchStatuses = async () => {
     try {
@@ -1230,6 +1269,25 @@ export default function GuestCheckinManagement() {
   }, []);
 
   useEffect(() => {
+    if (!roomSelectionRequest) {
+      return;
+    }
+
+    const normalizedRoom = String(roomSelectionRequest.roomNumber || '').trim();
+    if (!normalizedRoom) {
+      onRoomSelectionRequestHandled?.(roomSelectionRequest.requestId);
+      return;
+    }
+
+    setPhoneFilter('');
+    setRoomFilter(normalizedRoom);
+    setViewMode('yearly');
+    setSelectedDate(`${new Date().getFullYear()}-01-01`);
+    setCheckedOutGroupCollapsed(false);
+    onRoomSelectionRequestHandled?.(roomSelectionRequest.requestId);
+  }, [roomSelectionRequest, onRoomSelectionRequestHandled]);
+
+  useEffect(() => {
     let cancelled = false;
 
     const fetchGuestHistory = async () => {
@@ -1435,6 +1493,7 @@ export default function GuestCheckinManagement() {
       const initialFormFiles: Array<{ field: GuestCheckinFileField; file: File }> = [];
       if (formFiles.proof) initialFormFiles.push({ field: 'proof', file: formFiles.proof });
       if (formFiles.photo) initialFormFiles.push({ field: 'photo', file: formFiles.photo });
+      let initialUploadError: string | null = null;
 
       if (initialFormFiles.length > 0 && created.data?.id) {
         setCreateUploadProgress(0);
@@ -1446,7 +1505,8 @@ export default function GuestCheckinManagement() {
             setCreateUploadProgress
           );
         } catch (uploadErr) {
-          console.warn('File upload failed after check-in creation:', uploadErr);
+          initialUploadError = getErrorMessage(uploadErr, 'Document upload failed');
+          console.error('File upload failed after check-in creation:', uploadErr);
         }
       }
 
@@ -1465,6 +1525,9 @@ export default function GuestCheckinManagement() {
       setSuccess('Guest check-in recorded successfully');
       await fetchGuestCheckins(statusId);
       await refreshGuestSearchResults();
+      if (initialUploadError) {
+        setError(`Guest check-in was recorded, but document upload failed: ${initialUploadError}. You can retry from the Documents tab.`);
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to create guest check-in'));
     } finally {
@@ -1530,7 +1593,12 @@ export default function GuestCheckinManagement() {
       return 0;
     }
 
-    return Math.ceil((endTime - checkInTimestamp) / (1000 * 60 * 60 * 24));
+    const elapsedTime = endTime - checkInTimestamp;
+    if (elapsedTime === 0) {
+      return 0;
+    }
+
+    return Math.max(1, Math.floor(elapsedTime / (1000 * 60 * 60 * 24)));
   };
 
   const getGuestStayDays = (guest: GuestCheckIn): number => {
@@ -1553,10 +1621,6 @@ export default function GuestCheckinManagement() {
     }
 
     return Math.round(baseDailyRent * stayDays * 100) / 100;
-  };
-
-  const calculateRentForStay = (checkInTime: string, checkoutDate: string, baseDailyRent: number): number => {
-    return calculateRentForDays(baseDailyRent, calculateStayDays(checkInTime, checkoutDate));
   };
 
   const buildCheckoutDateTimeIso = (checkoutDate: string): string => {
@@ -1617,20 +1681,13 @@ export default function GuestCheckinManagement() {
       return;
     }
 
-    const calculatedRent = calculateRentForStay(
-      guest.checkInTime,
-      selectedCheckoutDate,
-      guest.rentAmount || 0
-    );
-
     try {
       setSaving(true);
       setError(null);
       setSuccess(null);
 
       await apiService.updateDailyGuestCheckin(guest.dailyStatusId, guest.id, {
-        checkOutTime: buildCheckoutDateTimeIso(selectedCheckoutDate),
-        rentAmount: calculatedRent
+        checkOutTime: buildCheckoutDateTimeIso(selectedCheckoutDate)
       });
 
       setSuccess('Guest checked out successfully');
@@ -1702,28 +1759,10 @@ export default function GuestCheckinManagement() {
       return;
     }
 
-    const totalBytes = files.reduce((sum, item) => sum + (item.file.size || 0), 0) || files.length;
-    const progressByField: Partial<Record<GuestCheckinFileField, number>> = {};
-
-    const updateAggregateProgress = () => {
-      const uploadedBytes = files.reduce((sum, item) => {
-        const fieldProgress = Math.max(0, Math.min(100, progressByField[item.field] || 0));
-        return sum + (fieldProgress / 100) * (item.file.size || 1);
-      }, 0);
-      const progress = Math.round((uploadedBytes / totalBytes) * 100);
-      onProgress(Math.max(0, Math.min(100, progress)));
-    };
-
+    const formData = new FormData();
+    files.forEach(({ field, file }) => formData.append(field, file));
     onProgress(0);
-    await Promise.all(
-      files.map(({ field, file }) =>
-        apiService.uploadGuestCheckinFile(statusId, guestId, field, file, (progress) => {
-          progressByField[field] = progress;
-          updateAggregateProgress();
-        })
-      )
-    );
-    onProgress(100);
+    await apiService.uploadGuestCheckinFiles(statusId, guestId, formData, onProgress);
   };
 
   const handleUploadFiles = async (guest: GuestCheckIn, files: Partial<Record<GuestCheckinFileField, File | null>>) => {
@@ -1802,6 +1841,13 @@ export default function GuestCheckinManagement() {
       setError('Valid deposit amount is required');
       return;
     }
+    if (
+      editFormData.checkOutDate &&
+      parseDateOnly(editFormData.checkOutDate) < parseDateOnly(editFormData.checkInDate)
+    ) {
+      setError('Check-out date cannot be earlier than check-in date');
+      return;
+    }
 
     try {
       setSaving(true);
@@ -1816,7 +1862,7 @@ export default function GuestCheckinManagement() {
         rentAmount: parsedRent,
         depositAmount: parsedDeposit,
         checkInTime: buildCheckInTimestamp(editFormData.checkInDate, new Date(guest.checkInTime)),
-        checkOutTime: editFormData.checkOutDate ? buildCheckoutDateTimeIso(editFormData.checkOutDate) : undefined
+        checkOutTime: editFormData.checkOutDate ? buildCheckoutDateTimeIso(editFormData.checkOutDate) : null
       });
 
       setSuccess('Guest check-in updated successfully');
@@ -1945,6 +1991,15 @@ export default function GuestCheckinManagement() {
                 Clear
               </button>
             )}
+            {roomFilter && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setRoomFilter('')}
+              >
+                Clear Room {roomFilter}
+              </button>
+            )}
           </div>
         </div>
 
@@ -1979,8 +2034,8 @@ export default function GuestCheckinManagement() {
             {viewMode === 'yearly' && `Yearly consolidated view for ${selectedDate.slice(0, 4)}`}
           </p>
           <p>
-            {phoneFilter.trim()
-              ? `Showing ${filteredGuestCheckins.length} guest check-in${filteredGuestCheckins.length === 1 ? '' : 's'} matching ${phoneFilter} across all periods`
+            {phoneFilter.trim() || roomFilter.trim()
+              ? `Showing ${filteredGuestCheckins.length} guest check-in${filteredGuestCheckins.length === 1 ? '' : 's'}${roomFilter.trim() ? ` in Room ${roomFilter}` : ''}${phoneFilter.trim() ? ` matching ${phoneFilter}` : ''} across all periods`
               : `Showing ${Math.min(guestCheckins.length, consolidatedStats.totalGuests)} of ${consolidatedStats.totalGuests} guest check-in${consolidatedStats.totalGuests === 1 ? '' : 's'}`}
           </p>
         </div>
@@ -2000,7 +2055,7 @@ export default function GuestCheckinManagement() {
           <strong>{consolidatedStats.checkedOutGuests}</strong>
         </div>
         <div className="item-card guest-checkin-stat-card">
-          <span className="guest-stat-label">Total Rent</span>
+          <span className="guest-stat-label">Total Daily Rent</span>
           <strong>₹{consolidatedStats.totalRent.toFixed(2)}</strong>
         </div>
         <div className="item-card guest-checkin-stat-card">
@@ -2130,7 +2185,7 @@ export default function GuestCheckinManagement() {
                   {roomValidationMessage && <span className="guest-checkin-field-error">{roomValidationMessage}</span>}
                 </div>
                 <div className="guest-checkin-field">
-                  <label htmlFor="guest-checkin-rent">Rent amount <span>(₹)</span></label>
+                          <label htmlFor="guest-checkin-rent">Rent for 1 day <span>(₹)</span></label>
                   <input
                     id="guest-checkin-rent"
                     type="number"
@@ -2262,7 +2317,7 @@ export default function GuestCheckinManagement() {
           <div className="items-grid guest-checkin-list-grid">
             {visibleActiveGuestCheckins.length > 0 && (
               <h3 className="guest-checkin-group-heading active-guests-heading">
-                Active Guests ({phoneFilter.trim() ? activeGuestCheckins.length : consolidatedStats.activeGuests})
+                Active Guests ({phoneFilter.trim() || roomFilter.trim() ? activeGuestCheckins.length : consolidatedStats.activeGuests})
               </h3>
             )}
             {[...visibleActiveGuestCheckins, ...visibleCheckedOutGuestCheckins].map((guest, index) => {
@@ -2419,87 +2474,148 @@ export default function GuestCheckinManagement() {
                   {!isCollapsed && (
                     <div className="guest-card-content">
                       {editingGuest?.id === guest.id && editFormData ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
-                          <h4 style={{ margin: 0 }}>Edit Guest Check-In</h4>
-                          <label style={{ fontWeight: 500, fontSize: '0.85rem' }}>Check-In Date</label>
-                          <input
-                            type="date"
-                            value={editFormData.checkInDate}
-                            max={formatDateForInput(new Date())}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkInDate: e.target.value } : prev)}
+                        <div className="guest-checkin-edit-form">
+                          <div className="guest-checkin-edit-header">
+                            <div>
+                              <span className="guest-checkin-edit-eyebrow">Guest record</span>
+                              <h4>Edit check-in details</h4>
+                              <p>Update the guest information, stay dates, and charges.</p>
+                            </div>
+                            <span className="guest-checkin-edit-badge">Editing</span>
+                          </div>
+
+                          <fieldset className="guest-checkin-edit-section">
+                            <legend>Guest information</legend>
+                            <div className="guest-checkin-edit-grid">
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-name-${guest.id}`}>Guest name <span>*</span></label>
+                                <input
+                                  id={`edit-guest-name-${guest.id}`}
+                                  type="text"
+                                  autoComplete="name"
+                                  value={editFormData.guestName}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, guestName: e.target.value } : prev)}
+                                />
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-phone-${guest.id}`}>Phone number <span>*</span></label>
+                                <input
+                                  id={`edit-guest-phone-${guest.id}`}
+                                  type="tel"
+                                  value={editFormData.phoneNumber}
+                                  maxLength={10}
+                                  inputMode="numeric"
+                                  autoComplete="tel"
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, phoneNumber: normalizePhoneDigits(e.target.value) } : prev)}
+                                />
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-room-${guest.id}`}>Visiting room</label>
+                                <select
+                                  id={`edit-guest-room-${guest.id}`}
+                                  value={editFormData.visitingRoomNo}
+                                  onChange={(e) => {
+                                    const matchedRoom = rooms.find(r => r.number.trim() === e.target.value.trim());
+                                    setEditFormData(prev => prev ? {
+                                      ...prev,
+                                      visitingRoomNo: e.target.value,
+                                      rentAmount: matchedRoom ? String(matchedRoom.rent ?? prev.rentAmount) : prev.rentAmount
+                                    } : prev);
+                                  }}
+                                >
+                                  <option value="">Select a room</option>
+                                  {rooms.map((room) => (
+                                    <option key={room.id} value={room.number.trim()}>Room {room.number} (Rent: {room.rent})</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="guest-checkin-edit-field guest-checkin-edit-field-wide">
+                                <label htmlFor={`edit-guest-purpose-${guest.id}`}>Purpose of visit <span>*</span></label>
+                                <textarea
+                                  id={`edit-guest-purpose-${guest.id}`}
+                                  rows={3}
+                                  value={editFormData.purpose}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, purpose: e.target.value } : prev)}
+                                />
+                              </div>
+                            </div>
+                          </fieldset>
+
+                          <fieldset className="guest-checkin-edit-section">
+                            <legend>Stay dates &amp; charges</legend>
+                            <div className="guest-checkin-edit-grid">
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-checkin-${guest.id}`}>Check-in date <span>*</span></label>
+                                <input
+                                  id={`edit-guest-checkin-${guest.id}`}
+                                  type="date"
+                                  value={editFormData.checkInDate}
+                                  max={formatDateForInput(new Date())}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkInDate: e.target.value } : prev)}
+                                />
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-checkout-${guest.id}`}>Check-out date <span className="optional">(optional)</span></label>
+                                <input
+                                  id={`edit-guest-checkout-${guest.id}`}
+                                  type="date"
+                                  value={editFormData.checkOutDate}
+                                  min={editFormData.checkInDate}
+                                  max={formatDateForInput(new Date())}
+                                  onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkOutDate: e.target.value } : prev)}
+                                />
+                                <small>Leave blank if the guest has not checked out.</small>
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-rent-${guest.id}`}>Rent for 1 day</label>
+                                <div className="guest-checkin-edit-input-prefix">
+                                  <span aria-hidden="true">₹</span>
+                                  <input
+                                    id={`edit-guest-rent-${guest.id}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={editFormData.rentAmount}
+                                    onChange={(e) => setEditFormData(prev => prev ? { ...prev, rentAmount: e.target.value } : prev)}
+                                  />
+                                </div>
+                              </div>
+                              <div className="guest-checkin-edit-field">
+                                <label htmlFor={`edit-guest-deposit-${guest.id}`}>Deposit amount</label>
+                                <div className="guest-checkin-edit-input-prefix">
+                                  <span aria-hidden="true">₹</span>
+                                  <input
+                                    id={`edit-guest-deposit-${guest.id}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={editFormData.depositAmount}
+                                    onChange={(e) => setEditFormData(prev => prev ? { ...prev, depositAmount: e.target.value } : prev)}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </fieldset>
+
+                          <GuestFileUploadSection
+                            guest={guest}
+                            uploading={Boolean(uploadingFiles[guest.id])}
+                            uploadProgress={uploadProgressByGuest[guest.id] ?? 0}
+                            onUpload={handleUploadFiles}
                           />
-                          <input
-                            type="text"
-                            placeholder="Guest Name *"
-                            value={editFormData.guestName}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, guestName: e.target.value } : prev)}
-                          />
-                          <input
-                            type="text"
-                            placeholder="Phone Number"
-                            value={editFormData.phoneNumber}
-                            maxLength={10}
-                            inputMode="numeric"
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, phoneNumber: normalizePhoneDigits(e.target.value) } : prev)}
-                          />
-                          <select
-                            value={editFormData.visitingRoomNo}
-                            onChange={(e) => {
-                              const matchedRoom = rooms.find(r => r.number.trim() === e.target.value.trim());
-                              setEditFormData(prev => prev ? {
-                                ...prev,
-                                visitingRoomNo: e.target.value,
-                                rentAmount: matchedRoom ? String(matchedRoom.rent ?? prev.rentAmount) : prev.rentAmount
-                              } : prev);
-                            }}
-                          >
-                            <option value="">Select Visiting Room</option>
-                            {rooms.map((room) => (
-                              <option key={room.id} value={room.number.trim()}>Room {room.number} (Rent: {room.rent})</option>
-                            ))}
-                          </select>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            placeholder="Rent Amount"
-                            value={editFormData.rentAmount}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, rentAmount: e.target.value } : prev)}
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            placeholder="Deposit Amount"
-                            value={editFormData.depositAmount}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, depositAmount: e.target.value } : prev)}
-                          />
-                          <textarea
-                            placeholder="Purpose"
-                            rows={2}
-                            value={editFormData.purpose}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, purpose: e.target.value } : prev)}
-                          />
-                          <label style={{ fontWeight: 500, fontSize: '0.85rem' }}>Check-Out Date (optional)</label>
-                          <input
-                            type="date"
-                            value={editFormData.checkOutDate}
-                            min={editFormData.checkInDate}
-                            max={formatDateForInput(new Date())}
-                            onChange={(e) => setEditFormData(prev => prev ? { ...prev, checkOutDate: e.target.value } : prev)}
-                          />
-                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+
+                          <div className="guest-checkin-edit-actions">
                             <button
                               type="button"
-                              className="btn btn-sm btn-success"
+                              className="btn btn-success"
                               onClick={() => handleUpdateCheckin(guest)}
                               disabled={saving}
                             >
-                              {saving ? 'Saving...' : 'Save Changes'}
+                              {saving ? 'Saving changes...' : 'Save changes'}
                             </button>
                             <button
                               type="button"
-                              className="btn btn-sm btn-secondary"
+                              className="btn btn-secondary"
                               onClick={cancelEditGuest}
                               disabled={saving}
                             >
@@ -2527,45 +2643,34 @@ export default function GuestCheckinManagement() {
                           </div>
 
                           {(guestCardTabs[guest.id] ?? 'overview') === 'overview' ? (
-                            <div style={{ position: 'relative', paddingTop: '0.75rem' }}>
-                              <div style={{ position: 'absolute', top: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.35rem', textAlign: 'right' }}>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>Room</span>
-                                  <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0f172a' }}>{guest.visitingRoomNo || 'N/A'}</span>
+                            <div className="guest-card-details">
+                              <div className="guest-card-detail-header">
+                                <div className="guest-card-room-number">
+                                  <span>ROOM</span>
+                                  <strong>{guest.visitingRoomNo || 'Unassigned'}</strong>
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span className="guest-card-datetime-label">Check-In</span>
-                                  <span className="guest-card-datetime-value">{new Date(guest.checkInTime).toLocaleString()}</span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <span className="guest-card-datetime-label">Check-Out</span>
-                                  <span className="guest-card-datetime-value">{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
+                                <div className="guest-card-timeline">
+                                  <div className="guest-card-timeline-item">
+                                    <span>Check-in</span>
+                                    <strong>{new Date(guest.checkInTime).toLocaleString()}</strong>
+                                  </div>
+                                  <div className="guest-card-timeline-item">
+                                    <span>Check-out</span>
+                                    <strong>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</strong>
+                                  </div>
                                 </div>
                               </div>
-                              <div className="guest-card-overview-grid" style={{ paddingTop: '5.2rem' }}>
+                              <div className="guest-card-overview-grid">
                                 <p><strong>Phone</strong><span>{guest.phoneNumber || 'N/A'}</span></p>
                                 <p><strong>Status Date</strong><span>{guest.statusDate ? new Date(guest.statusDate).toLocaleDateString() : 'N/A'}</span></p>
-                                <p><strong>Rent</strong><span>₹{(guest.rentAmount || 0).toFixed(2)}</span></p>
-                                <p><strong>Deposit</strong><span>₹{(guest.depositAmount || 0).toFixed(2)}</span></p>
-                                <p><strong>Purpose</strong><span>{guest.purpose || 'N/A'}</span></p>
-                                <p className="guest-card-checkout-row">
-                                  <strong>Check-Out</strong>
-                                  <span>{guest.checkOutTime ? new Date(guest.checkOutTime).toLocaleString() : 'Still inside'}</span>
-                                </p>
-                                {!isCheckedOut && (
-                                  <p>
-                                    <strong>Auto Rent</strong>
-                                    <span>₹{calculateRentForDays(guest.rentAmount || 0, stayDays).toFixed(2)} through now ({stayDays} 24-hour period(s))</span>
-                                  </p>
-                                )}
                               </div>
                             </div>
                           ) : (
-                            <div className="guest-card-documents-panel">
+                            <div className="guest-card-documents">
                               <GuestFileUploadSection
                                 guest={guest}
-                                uploading={!!uploadingFiles[guest.id]}
-                                uploadProgress={uploadProgressByGuest[guest.id] || 0}
+                                uploading={Boolean(uploadingFiles[guest.id])}
+                                uploadProgress={uploadProgressByGuest[guest.id] ?? 0}
                                 onUpload={handleUploadFiles}
                               />
                             </div>
@@ -2574,15 +2679,30 @@ export default function GuestCheckinManagement() {
                       )}
                     </div>
                   )}
-                    </div>
-                  )}
+                </div>
+              )}
                 </Fragment>
               );
             })}
-            {(visibleGuestCheckins.length < orderedGuestCheckins.length
-              || (hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim())) && (
-              <div ref={loadMoreGuestsRef} className="guest-checkin-load-more" role="status" aria-live="polite">
-                {loadingMoreGuestCheckins ? 'Loading more guest check-ins…' : 'Scroll to load more guest check-ins'}
+            {(visibleGuestCount < orderedGuestCheckins.length ||
+              (hasMoreGuestCheckins && viewMode !== 'daily' && !phoneFilter.trim())) && (
+              <div
+                ref={loadMoreGuestsRef}
+                className="guest-checkin-load-more"
+                aria-live="polite"
+              >
+                {loadingMoreGuestCheckins ? (
+                  <span>Loading more guests…</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="guest-checkin-load-more-button"
+                    onClick={loadMoreGuestCheckins}
+                    disabled={loading || guestSearchLoading || Boolean(error)}
+                  >
+                    Load more guests
+                  </button>
+                )}
               </div>
             )}
           </div>
