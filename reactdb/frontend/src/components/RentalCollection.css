@@ -295,9 +295,10 @@
 }
 
 .view-income-transactions-btn {
-  width: 32px;
-  height: 32px;
-  margin-left: 0.4rem;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  margin-left: 0;
   border-radius: 6px;
 }
 
@@ -306,7 +307,14 @@
   background: #dcfce7;
 }
 
-.view-income-transactions-btn svg,
+.view-income-transactions-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
 .transaction-popup-close svg {
   width: 18px;
   height: 18px;
