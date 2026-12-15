@@ -89,11 +89,330 @@ interface FormData {
   screenshot: File | null;
 }
 
+interface DailyRoomCollection {
+  occupancyId: number;
+  tenantName: string;
+  roomNumber: string;
+  paymentDate: string;
+  collectedAmount: number;
+}
+
 function getDefaultMonthValue() {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   return `${year}-${month}`;
+}
+
+function MonthlyRoomCollectionTable({
+  balances,
+  collections,
+  selectedOccupancyId
+}: {
+  balances: MonthlyPaymentStatus[];
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const filteredBalances = selectedOccupancyId === 'all'
+    ? balances
+    : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
+  const filteredCollections = selectedOccupancyId === 'all'
+    ? collections
+    : collections.filter((collection) => String(collection.occupancyId) === selectedOccupancyId);
+  const outstandingByOccupancy = new Map(filteredBalances.map((payment) => [payment.occupancyId, Number(payment.rentBalance) || 0]));
+  const collectionOccupancyIds = new Set(filteredCollections.map((collection) => collection.occupancyId));
+  const rows = [
+    ...filteredCollections.map((collection) => ({
+      ...collection,
+      outstanding: outstandingByOccupancy.get(collection.occupancyId) ?? 0
+    })),
+    ...filteredBalances
+      .filter((payment) => !collectionOccupancyIds.has(payment.occupancyId))
+      .map((payment) => ({
+        occupancyId: payment.occupancyId,
+        tenantName: payment.tenantName,
+        roomNumber: String(payment.roomNumber),
+        paymentDate: '',
+        collectedAmount: 0,
+        outstanding: Number(payment.rentBalance) || 0
+      }))
+  ].sort((first, second) => {
+    const outstandingDifference = second.outstanding - first.outstanding;
+    if (outstandingDifference !== 0) return outstandingDifference;
+    if (!first.paymentDate && second.paymentDate) return 1;
+    if (first.paymentDate && !second.paymentDate) return -1;
+    return first.paymentDate.localeCompare(second.paymentDate)
+      || String(first.roomNumber).localeCompare(String(second.roomNumber), undefined, { numeric: true, sensitivity: 'base' });
+  });
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  if (rows.length === 0) {
+    return <div className="empty-state compact"><p>No room-wise rental data is available for this month.</p></div>;
+  }
+
+  return (
+    <div className="rental-monthly-room-table-wrap">
+      <table className="rental-monthly-room-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Room</th>
+            <th>Tenant</th>
+            <th>Collected on date</th>
+            <th>Outstanding at month end</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.occupancyId}-${row.paymentDate || 'no-payment'}`}>
+              <td>{row.paymentDate
+                ? new Date(`${row.paymentDate.split('T')[0]}T00:00:00`).toLocaleDateString('en-IN')
+                : 'No payment'}</td>
+              <td>{row.roomNumber}</td>
+              <td>{row.tenantName}</td>
+              <td className="collected">{formatCurrency(row.collectedAmount)}</td>
+              <td className="outstanding">{formatCurrency(row.outstanding)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DailyRoomCollectionByDateTable({
+  collections,
+  selectedOccupancyId
+}: {
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const filteredCollections = selectedOccupancyId === 'all'
+    ? collections
+    : collections.filter((collection) => String(collection.occupancyId) === selectedOccupancyId);
+  const groups = filteredCollections.reduce<Record<string, DailyRoomCollection[]>>((byDate, collection) => {
+    const date = collection.paymentDate.split('T')[0];
+    (byDate[date] ||= []).push(collection);
+    return byDate;
+  }, {});
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  return (
+    <section className="rental-daily-room-collection">
+      <div className="rental-daily-room-collection-heading">
+        <h4>Date-wise room collection</h4>
+        <p>Daily totals are grouped by payment date and broken down by room.</p>
+      </div>
+      {Object.keys(groups).length === 0 ? (
+        <div className="empty-state compact">
+          <p>No dated collections are available for this month and room filter.</p>
+        </div>
+      ) : (
+        <div className="rental-monthly-room-table-wrap">
+          <table className="rental-monthly-room-table rental-daily-room-collection-table">
+            <thead>
+              <tr>
+                <th>Room</th>
+                <th>Tenant</th>
+                <th>Collection on date</th>
+              </tr>
+            </thead>
+            {Object.entries(groups)
+              .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
+              .map(([date, dateCollections]) => {
+                const total = dateCollections.reduce((sum, collection) => sum + collection.collectedAmount, 0);
+                const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric'
+                });
+                return (
+                  <tbody key={date}>
+                    <tr className="rental-daily-room-date-group">
+                      <th colSpan={3} scope="rowgroup">
+                        <div>
+                          <span>{formattedDate}</span>
+                          <strong>Daily total: {formatCurrency(total)}</strong>
+                        </div>
+                      </th>
+                    </tr>
+                    {dateCollections
+                      .sort((first, second) =>
+                        String(first.roomNumber).localeCompare(String(second.roomNumber), undefined, {
+                          numeric: true,
+                          sensitivity: 'base'
+                        })
+                      )
+                      .map((collection) => (
+                        <tr key={collection.occupancyId}>
+                          <td>{collection.roomNumber}</td>
+                          <td>{collection.tenantName}</td>
+                          <td className="collected">{formatCurrency(collection.collectedAmount)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                );
+              })}
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MonthlyRoomDailyChart({
+  month,
+  balances,
+  collections,
+  selectedOccupancyId
+}: {
+  month: string;
+  balances: MonthlyPaymentStatus[];
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const [yearValue, monthValue] = month.split('-').map(Number);
+  const daysInMonth = new Date(yearValue, monthValue, 0).getDate();
+  const selectedBalances = selectedOccupancyId === 'all'
+    ? balances
+    : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
+  const selectedIds = new Set(selectedBalances.map((payment) => payment.occupancyId));
+  const selectedCollections = collections.filter((collection) => selectedIds.has(collection.occupancyId));
+  const monthlyOutstanding = selectedBalances.reduce((sum, payment) => sum + (Number(payment.rentBalance) || 0), 0);
+  const collectionsByDate = selectedCollections.reduce<Record<string, number>>((totals, collection) => {
+    const date = collection.paymentDate.split('T')[0];
+    totals[date] = (totals[date] || 0) + collection.collectedAmount;
+    return totals;
+  }, {});
+  const dates = Array.from({ length: daysInMonth }, (_, index) => {
+    const day = index + 1;
+    const date = `${month}-${String(day).padStart(2, '0')}`;
+    return { day, date, collection: collectionsByDate[date] || 0 };
+  });
+  const outstandingByDate = new Map<string, number>();
+  let futureCollectionTotal = 0;
+  for (let index = dates.length - 1; index >= 0; index -= 1) {
+    const date = dates[index];
+    outstandingByDate.set(date.date, monthlyOutstanding + futureCollectionTotal);
+    futureCollectionTotal += date.collection;
+  }
+  const points = dates.map((date) => ({
+    ...date,
+    outstanding: outstandingByDate.get(date.date) ?? monthlyOutstanding
+  }));
+  const chart = { width: 1100, height: 460, left: 122, right: 985, top: 38, bottom: 368 };
+  const maxCollection = Math.max(0, ...points.map((point) => point.collection));
+  const maxOutstanding = Math.max(0, ...points.map((point) => point.outstanding));
+  const collectionMax = maxCollection > 0 ? maxCollection * 1.15 : 1;
+  const outstandingMax = maxOutstanding > 0 ? maxOutstanding * 1.15 : 1;
+  const plotWidth = chart.right - chart.left;
+  const xForIndex = (index: number) => chart.left + (index + 0.5) / points.length * plotWidth;
+  const yForCollection = (value: number) => chart.bottom - value / collectionMax * (chart.bottom - chart.top);
+  const yForOutstanding = (value: number) => chart.bottom - value / outstandingMax * (chart.bottom - chart.top);
+  const barWidth = Math.min(22, plotWidth / points.length * 0.68);
+  const outstandingPath = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${xForIndex(index).toFixed(2)} ${yForOutstanding(point.outstanding).toFixed(2)}`)
+    .join(' ');
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const formatAxisCurrency = (value: number) => `₹${new Intl.NumberFormat('en-IN', {
+    notation: 'compact',
+    maximumFractionDigits: 1
+  }).format(value)}`;
+  const labelStep = Math.max(1, Math.ceil(points.length / 12));
+  const selectedLabel = selectedOccupancyId === 'all'
+    ? 'all rooms'
+    : selectedBalances[0]
+      ? `Room ${selectedBalances[0].roomNumber}`
+      : 'selected room';
+
+  return (
+    <div className="rental-daily-chart-wrap">
+      <div className="rental-daily-chart-legend">
+        <span><i className="daily-collection" aria-hidden="true" />Daily collection</span>
+        <span><i className="daily-outstanding" aria-hidden="true" />Estimated outstanding after date</span>
+      </div>
+      <svg
+        className="rental-daily-chart"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        role="img"
+        aria-label={`Daily rental collection and outstanding for ${selectedLabel} in ${month}`}
+      >
+        {Array.from({ length: 5 }, (_, index) => {
+          const fraction = index / 4;
+          const y = chart.bottom - fraction * (chart.bottom - chart.top);
+          return (
+            <g key={index}>
+              <line x1={chart.left} y1={y} x2={chart.right} y2={y} className="rental-daily-chart-gridline" />
+              <text x={chart.left - 10} y={y + 4} textAnchor="end" className="rental-daily-chart-axis-label">
+                {formatAxisCurrency(collectionMax * fraction)}
+              </text>
+              <text x={chart.right + 10} y={y + 4} textAnchor="start" className="rental-daily-chart-axis-label">
+                {formatAxisCurrency(outstandingMax * fraction)}
+              </text>
+            </g>
+          );
+        })}
+        {points.map((point, index) => {
+          const x = xForIndex(index);
+          const y = yForCollection(point.collection);
+          const dateLabel = new Date(yearValue, monthValue - 1, point.day).toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric'
+          });
+          return (
+            <g key={point.date}>
+              <rect
+                x={x - barWidth / 2}
+                y={y}
+                width={barWidth}
+                height={Math.max(0, chart.bottom - y)}
+                rx="3"
+                className="rental-daily-chart-bar"
+              >
+                <title>{`${point.date}: Collected ${formatCurrency(point.collection)}`}</title>
+              </rect>
+              {(index % labelStep === 0 || index === points.length - 1) && (
+                <text x={x} y={chart.bottom + 24} textAnchor="middle" className="rental-daily-chart-axis-label">
+                  {dateLabel}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        <path d={outstandingPath} className="rental-daily-chart-outstanding-line" />
+        {points.map((point, index) => (
+          <circle
+            key={`outstanding-${point.date}`}
+            cx={xForIndex(index)}
+            cy={yForOutstanding(point.outstanding)}
+            r="3.5"
+            className="rental-daily-chart-outstanding-point"
+          >
+            <title>{`${point.date}: Estimated outstanding ${formatCurrency(point.outstanding)}`}</title>
+          </circle>
+        ))}
+        <text
+          x="22"
+          y={(chart.top + chart.bottom) / 2}
+          textAnchor="middle"
+          transform={`rotate(-90 22 ${(chart.top + chart.bottom) / 2})`}
+          className="rental-daily-chart-axis-title"
+        >
+          Daily collection (₹)
+        </text>
+        <text
+          x="1082"
+          y={(chart.top + chart.bottom) / 2}
+          textAnchor="middle"
+          transform={`rotate(90 1082 ${(chart.top + chart.bottom) / 2})`}
+          className="rental-daily-chart-axis-title"
+        >
+          Outstanding (₹)
+        </text>
+      </svg>
+    </div>
+  );
 }
 
 const getPreviousMonthValue = (monthValue?: string): string => {
@@ -120,9 +439,23 @@ const getPreviousMonthValue = (monthValue?: string): string => {
   return `${previousYear}-${String(previousMonth).padStart(2, '0')}`;
 };
 
+const isDailyRoomCollection = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const row = value as Record<string, unknown>;
+  return Number.isInteger(Number(row.occupancyId))
+    && typeof row.tenantName === 'string'
+    && row.roomNumber !== null
+    && row.roomNumber !== undefined
+    && typeof row.paymentDate === 'string'
+    && Number.isFinite(Number(row.collectedAmount));
+};
+
 export default function RentalCollectionDetails() {
   const { hasRole, hasAnyRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<'collection' | 'tracking'>('collection');
+  const [activeTab, setActiveTab] = useState<'collection' | 'trends' | 'tracking'>('collection');
   const [occupancyOptions, setOccupancyOptions] = useState<OccupancyOption[]>([]);
   const [activeOccupancyIds, setActiveOccupancyIds] = useState<Set<number>>(new Set());
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
@@ -153,6 +486,13 @@ export default function RentalCollectionDetails() {
   const [currentMonthPayments, setCurrentMonthPayments] = useState<MonthlyPaymentStatus[]>([]);
   const [currentMonthLoading, setCurrentMonthLoading] = useState(false);
   const [currentMonthError, setCurrentMonthError] = useState<string | null>(null);
+  const [selectedTrendsMonth, setSelectedTrendsMonth] = useState(getDefaultMonthValue);
+  const [monthlyRoomStatuses, setMonthlyRoomStatuses] = useState<MonthlyPaymentStatus[]>([]);
+  const [dailyRoomCollections, setDailyRoomCollections] = useState<DailyRoomCollection[]>([]);
+  const [dailyCollectionsLoading, setDailyCollectionsLoading] = useState(false);
+  const [dailyCollectionsError, setDailyCollectionsError] = useState<string | null>(null);
+  const [dailyCollectionsRetry, setDailyCollectionsRetry] = useState(0);
+  const [selectedTrendsOccupancyId, setSelectedTrendsOccupancyId] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<PaymentStatusFilter>(null);
   const [tenantReviews, setTenantReviews] = useState<Record<number, TenantReviewState>>({});
   const [expandedReviewRows, setExpandedReviewRows] = useState<Record<number, boolean>>({});
@@ -572,6 +912,61 @@ export default function RentalCollectionDetails() {
     fetchOccupancies();
     fetchCurrentMonthPayments();
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'trends') {
+      return;
+    }
+
+    let cancelled = false;
+    const fetchMonthRoomDetails = async () => {
+      setDailyCollectionsLoading(true);
+      setDailyCollectionsError(null);
+      setMonthlyRoomStatuses([]);
+      setDailyRoomCollections([]);
+
+      try {
+        const [balancesResponse, dailyResponse] = await Promise.all([
+          apiService.getPaymentsByMonth(selectedTrendsMonth),
+          apiService.getDailyRentalPayments(selectedTrendsMonth)
+        ]);
+        const balancesData: unknown = balancesResponse.data ?? balancesResponse;
+        const dailyData: unknown = dailyResponse.data ?? dailyResponse;
+
+        if (!Array.isArray(balancesData) || !Array.isArray(dailyData) || !dailyData.every(isDailyRoomCollection)) {
+          throw new Error('Room collection data was not in the expected format.');
+        }
+
+        if (cancelled) {
+          return;
+        }
+        setMonthlyRoomStatuses(balancesData as MonthlyPaymentStatus[]);
+        setDailyRoomCollections(dailyData.map((row) => ({
+          occupancyId: Number(row.occupancyId),
+          tenantName: String(row.tenantName),
+          roomNumber: String(row.roomNumber),
+          paymentDate: String(row.paymentDate),
+          collectedAmount: Number(row.collectedAmount)
+        })));
+      } catch (fetchError) {
+        if (cancelled) {
+          return;
+        }
+        const message = fetchError instanceof Error ? fetchError.message : 'Failed to load room-wise collections.';
+        setDailyCollectionsError(message);
+        console.error('Error fetching room-wise monthly collections:', fetchError);
+      } finally {
+        if (!cancelled) {
+          setDailyCollectionsLoading(false);
+        }
+      }
+    };
+
+    void fetchMonthRoomDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, selectedTrendsMonth, dailyCollectionsRetry]);
 
   useEffect(() => {
     if (!showForm) {
@@ -1590,6 +1985,17 @@ export default function RentalCollectionDetails() {
         >
           Collection
         </button>
+        <button
+          type="button"
+          id="rental-trends-tab"
+          className={`rental-collection-tab ${activeTab === 'trends' ? 'active' : ''}`}
+          onClick={() => setActiveTab('trends')}
+          role="tab"
+          aria-selected={activeTab === 'trends'}
+          aria-controls="rental-trends-tabpanel"
+        >
+          Monthly Trends
+        </button>
         {hasAnyRole(['admin', 'manager', 'accountant']) && (
           <button
             type="button"
@@ -1605,6 +2011,97 @@ export default function RentalCollectionDetails() {
 
       {activeTab === 'tracking' ? (
         <PaymentTracking />
+      ) : activeTab === 'trends' ? (
+        <section
+          id="rental-trends-tabpanel"
+          className="rental-monthly-trends-panel"
+          role="tabpanel"
+          aria-labelledby="rental-trends-tab"
+        >
+          <div className="rental-monthly-trends-heading">
+            <div>
+              <span className="rental-monthly-trends-eyebrow">MONTHLY ROOM PERFORMANCE</span>
+              <h3>Monthly Rental Collection Trends</h3>
+              <p>Daily collection and estimated outstanding by room for the selected month.</p>
+            </div>
+          </div>
+          <div className="rental-monthly-room-breakdown">
+            <div className="rental-monthly-room-breakdown-header">
+              <div>
+                <h4>Daily collection and outstanding</h4>
+                <p>Hover the bars and line points for exact values; select a room to inspect its trend.</p>
+              </div>
+              <div className="rental-monthly-room-filters">
+                <label htmlFor="rental-trends-month">
+                  Month
+                  <input
+                    id="rental-trends-month"
+                    type="month"
+                    value={selectedTrendsMonth}
+                    onChange={(event) => {
+                      if (/^\d{4}-\d{2}$/.test(event.target.value)) {
+                        setSelectedTrendsMonth(event.target.value);
+                        setSelectedTrendsOccupancyId('all');
+                      }
+                    }}
+                    required
+                  />
+                </label>
+                <label htmlFor="rental-trends-room">
+                  Room
+                  <select
+                    id="rental-trends-room"
+                    value={selectedTrendsOccupancyId}
+                    onChange={(event) => setSelectedTrendsOccupancyId(event.target.value)}
+                  >
+                    <option value="all">All rooms</option>
+                    {monthlyRoomStatuses.map((payment) => (
+                      <option key={payment.occupancyId} value={payment.occupancyId}>
+                        Room {payment.roomNumber} — {payment.tenantName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+            {dailyCollectionsLoading ? (
+              <LoadingSpinner text="Loading room-wise collections" />
+            ) : dailyCollectionsError ? (
+              <div className="error-alert" role="alert">
+                <span>{dailyCollectionsError}</span>
+                <button
+                  type="button"
+                  className="rental-monthly-trends-retry"
+                  onClick={() => setDailyCollectionsRetry((retry) => retry + 1)}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : monthlyRoomStatuses.length > 0 || dailyRoomCollections.length > 0 ? (
+              <>
+                <MonthlyRoomDailyChart
+                  month={selectedTrendsMonth}
+                  balances={monthlyRoomStatuses}
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+                <MonthlyRoomCollectionTable
+                  balances={monthlyRoomStatuses}
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+                <DailyRoomCollectionByDateTable
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+              </>
+            ) : (
+              <div className="empty-state compact">
+                <p>No room-wise rental data is available for this month.</p>
+              </div>
+            )}
+          </div>
+        </section>
       ) : (
         <>
       {error && (

@@ -1548,6 +1548,62 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
   }
 });
 
+app.get('/api/rental/daily-payments/:monthYear', async (req: Request, res: Response) => {
+  try {
+    const { monthYear } = req.params;
+    const [year, month] = monthYear.split('-').map(Number);
+
+    if (!year || !month || month < 1 || month > 12) {
+      return res.status(400).json({
+        error: 'Invalid month-year format. Use YYYY-MM'
+      });
+    }
+
+    const pool = getPool();
+    const result = await pool
+      .request()
+      .input('year', sql.Int, year)
+      .input('month', sql.Int, month)
+      .query(`
+        SELECT
+          rc.OccupancyId as occupancyId,
+          t.Name as tenantName,
+          rd.Number as roomNumber,
+          CONVERT(NVARCHAR(10), CAST(rc.RentReceivedOn AS DATE), 23) as paymentDate,
+          SUM(ISNULL(CAST(rc.RentReceived AS FLOAT), 0)) as collectedAmount
+        FROM RentalCollection rc
+        INNER JOIN Occupancy o ON o.Id = rc.OccupancyId
+        INNER JOIN Tenant t ON t.Id = o.TenantId
+        INNER JOIN RoomDetail rd ON rd.Id = o.RoomId
+        WHERE rc.RentReceivedOn IS NOT NULL
+          AND YEAR(CAST(rc.RentReceivedOn AS DATE)) = @year
+          AND MONTH(CAST(rc.RentReceivedOn AS DATE)) = @month
+        GROUP BY
+          rc.OccupancyId,
+          t.Name,
+          rd.Number,
+          CAST(rc.RentReceivedOn AS DATE)
+        ORDER BY
+          CAST(rc.RentReceivedOn AS DATE),
+          CASE
+            WHEN TRY_CAST(rd.Number AS INT) IS NOT NULL THEN TRY_CAST(rd.Number AS INT)
+            ELSE 2147483647
+          END,
+          rd.Number,
+          t.Name
+      `);
+
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Daily rental payments error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({
+      error: 'Failed to retrieve daily rental payments',
+      details: errorMessage
+    });
+  }
+});
+
 app.get(['/api/auth/active-users', '/auth/active-users'], async (req: Request, res: Response) => {
   try {
     const authHeader = req.headers['authorization'];

@@ -1,4 +1,4 @@
-import { useEffect, useState, type PointerEvent } from 'react';
+import { useEffect, useState, type PointerEvent, type WheelEvent } from 'react';
 import LoadingSpinner from './LoadingSpinner';
 import { apiService, type BlynkReadingPoint, type BlynkReadingsRange } from '../api';
 import './WaterTankLevelMonitor.css';
@@ -222,6 +222,14 @@ function TankLevelHistoryChart({
   metric: TankLevelMetric;
 }) {
   const [hoveredTimestamp, setHoveredTimestamp] = useState<number | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [zoomCenter, setZoomCenter] = useState(0.5);
+  useEffect(() => {
+    setZoom(1);
+    setZoomCenter(0.5);
+    setHoveredTimestamp(null);
+  }, [range, selectedTank, metric]);
+
   const mainTankReadings = selectedTank === 'sintex'
     ? []
     : readings.filter((reading) =>
@@ -243,11 +251,55 @@ function TankLevelHistoryChart({
   const timestamps = [...mainTankReadings, ...sintexReadings].map((reading) => new Date(reading.timestamp).getTime());
   const startTime = Math.min(...timestamps);
   const endTime = Math.max(...timestamps);
+  const totalDuration = endTime - startTime;
+  const canZoom = totalDuration > 0;
+  const zoomWindow = 1 / zoom;
+  const centerLimit = zoomWindow / 2;
+  const clampedZoomCenter = Math.max(centerLimit, Math.min(1 - centerLimit, zoomCenter));
+  const viewStart = startTime + (clampedZoomCenter - centerLimit) * totalDuration;
+  const viewEnd = viewStart + zoomWindow * totalDuration;
   const clockAxis = range === '1h' || range === '2h';
+  const changeZoom = (factor: number, anchorProgress = 0.5) => {
+    if (!canZoom) {
+      return;
+    }
+
+    const nextZoom = Math.max(1, Math.min(16, zoom * factor));
+    const nextWindow = 1 / nextZoom;
+    const clampedAnchor = Math.max(0, Math.min(1, anchorProgress));
+    const anchorTime = viewStart + clampedAnchor * (viewEnd - viewStart);
+    const nextStart = anchorTime - clampedAnchor * nextWindow * totalDuration;
+    const nextCenter = (nextStart - startTime) / totalDuration + nextWindow / 2;
+    setZoom(nextZoom);
+    setZoomCenter(Math.max(nextWindow / 2, Math.min(1 - nextWindow / 2, nextCenter)));
+    setHoveredTimestamp(null);
+  };
+  const handleWheelZoom = (event: WheelEvent<SVGSVGElement>) => {
+    if (!canZoom) {
+      return;
+    }
+
+    event.preventDefault();
+    const screenMatrix = event.currentTarget.getScreenCTM();
+    if (!screenMatrix) {
+      return;
+    }
+
+    const pointerPosition = event.currentTarget.createSVGPoint();
+    pointerPosition.x = event.clientX;
+    pointerPosition.y = event.clientY;
+    const chartPosition = pointerPosition.matrixTransform(screenMatrix.inverse());
+    if (chartPosition.x < chart.left || chartPosition.x > chart.right) {
+      return;
+    }
+
+    const anchorProgress = (chartPosition.x - chart.left) / (chart.right - chart.left);
+    changeZoom(event.deltaY < 0 ? 1.5 : 1 / 1.5, anchorProgress);
+  };
   const getCoordinates = (seriesReadings: BlynkReadingPoint[]) => seriesReadings.map((reading) => {
     const time = new Date(reading.timestamp).getTime();
     return {
-      x: chart.left + (endTime === startTime ? 0.5 : (time - startTime) / (endTime - startTime)) * (chart.right - chart.left),
+      x: chart.left + (viewEnd === viewStart ? 0.5 : (time - viewStart) / (viewEnd - viewStart)) * (chart.right - chart.left),
       y: chart.bottom - (reading.value / chartMaxValue) * (chart.bottom - chart.top),
       timestamp: time,
       value: reading.value,
@@ -264,7 +316,7 @@ function TankLevelHistoryChart({
   const clockTicks = clockAxis
     ? Array.from({ length: 7 }, (_, index) => {
       const progress = index / 6;
-      const timestamp = new Date(startTime + (endTime - startTime) * progress);
+      const timestamp = new Date(viewStart + (viewEnd - viewStart) * progress);
       return {
         x: chart.left + progress * (chart.right - chart.left),
         label: timestamp.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
@@ -285,7 +337,7 @@ function TankLevelHistoryChart({
     ? undefined
     : orderedChartPoints.find((point) => point.timestamp === hoveredTimestamp);
   const hoveredX = hoveredPoint
-    ? chart.left + (endTime === startTime ? 0.5 : (hoveredPoint.timestamp - startTime) / (endTime - startTime)) * (chart.right - chart.left)
+    ? chart.left + (viewEnd === viewStart ? 0.5 : (hoveredPoint.timestamp - viewStart) / (viewEnd - viewStart)) * (chart.right - chart.left)
     : null;
   const tooltipWidth = 270;
   const tooltipX = hoveredX === null
@@ -307,8 +359,13 @@ function TankLevelHistoryChart({
     }
 
     const progress = (chartPosition.x - chart.left) / (chart.right - chart.left);
-    const targetTime = startTime + progress * (endTime - startTime);
-    const nearestPoint = orderedChartPoints.reduce((nearest, point) =>
+    const targetTime = viewStart + progress * (viewEnd - viewStart);
+    const visiblePoints = orderedChartPoints.filter((point) => point.timestamp >= viewStart && point.timestamp <= viewEnd);
+    if (visiblePoints.length === 0) {
+      setHoveredTimestamp(null);
+      return;
+    }
+    const nearestPoint = visiblePoints.reduce((nearest, point) =>
       Math.abs(point.timestamp - targetTime) < Math.abs(nearest.timestamp - targetTime) ? point : nearest
     );
     setHoveredTimestamp(nearestPoint.timestamp);
@@ -345,13 +402,26 @@ function TankLevelHistoryChart({
           </span>
         )}
       </div>
+      <div className="blynk-chart-zoom-controls" role="group" aria-label="Graph zoom controls">
+        <button type="button" onClick={() => changeZoom(1.5)} disabled={!canZoom || zoom >= 16} aria-label="Zoom in">
+          +
+        </button>
+        <span aria-live="polite">{Math.round(zoom * 100)}%</span>
+        <button type="button" onClick={() => changeZoom(1 / 1.5)} disabled={!canZoom || zoom <= 1} aria-label="Zoom out">
+          −
+        </button>
+        <button type="button" onClick={() => changeZoom(1 / zoom)} disabled={!canZoom || zoom <= 1} aria-label="Reset zoom">
+          Reset
+        </button>
+      </div>
       <svg
         className="blynk-history-chart blynk-level-chart"
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         role="img"
-        aria-label={`${seriesLabel} history from ${formatHistoryTime(new Date(startTime).toISOString(), range)} to ${formatHistoryTime(new Date(endTime).toISOString(), range)}`}
+        aria-label={`${seriesLabel} history from ${formatHistoryTime(new Date(viewStart).toISOString(), range)} to ${formatHistoryTime(new Date(viewEnd).toISOString(), range)}; zoom ${Math.round(zoom * 100)} percent`}
         onPointerMove={handlePointerMove}
         onPointerLeave={() => setHoveredTimestamp(null)}
+        onWheel={handleWheelZoom}
       >
         <defs>
           <linearGradient id="main-tank-history-fill" x1="0" y1="0" x2="0" y2="1">
@@ -362,6 +432,14 @@ function TankLevelHistoryChart({
             <stop offset="0%" stopColor="#f97316" stopOpacity="0.2" />
             <stop offset="100%" stopColor="#f97316" stopOpacity="0.01" />
           </linearGradient>
+          <clipPath id="tank-level-history-plot">
+            <rect
+              x={chart.left}
+              y={chart.top}
+              width={chart.right - chart.left}
+              height={chart.bottom - chart.top}
+            />
+          </clipPath>
         </defs>
         {clockTicks.map((tick, index) => {
           return (
@@ -380,7 +458,7 @@ function TankLevelHistoryChart({
         })}
         {!clockAxis && Array.from({ length: 7 }, (_, index) => {
           const progress = index / 6;
-          const timestamp = new Date(startTime + (endTime - startTime) * progress);
+          const timestamp = new Date(viewStart + (viewEnd - viewStart) * progress);
           const x = chart.left + progress * (chart.right - chart.left);
           return (
             <g key={timestamp.getTime()}>
@@ -407,30 +485,32 @@ function TankLevelHistoryChart({
             </g>
           );
         })}
-        <path d={getAreaPath(mainTankPoints)} className="blynk-history-area main-tank-area" />
-        <path d={getAreaPath(sintexPoints)} className="blynk-history-area sintex-area" />
-        <path d={getPath(mainTankPoints)} className="blynk-history-line main-tank-line">
-          <title>Main Tank percentage</title>
-        </path>
-        <path d={getPath(sintexPoints)} className="blynk-history-line sintex-line">
-          <title>Sintex percentage</title>
-        </path>
-        {mainTankPoints.length > 0 && (
-          <circle
-            cx={mainTankPoints[mainTankPoints.length - 1].x}
-            cy={mainTankPoints[mainTankPoints.length - 1].y}
-            r="5"
-            className="blynk-history-current-point main-tank-point"
-          />
-        )}
-        {sintexPoints.length > 0 && (
-          <circle
-            cx={sintexPoints[sintexPoints.length - 1].x}
-            cy={sintexPoints[sintexPoints.length - 1].y}
-            r="5"
-            className="blynk-history-current-point sintex-point"
-          />
-        )}
+        <g clipPath="url(#tank-level-history-plot)">
+          <path d={getAreaPath(mainTankPoints)} className="blynk-history-area main-tank-area" />
+          <path d={getAreaPath(sintexPoints)} className="blynk-history-area sintex-area" />
+          <path d={getPath(mainTankPoints)} className="blynk-history-line main-tank-line">
+            <title>Main Tank percentage</title>
+          </path>
+          <path d={getPath(sintexPoints)} className="blynk-history-line sintex-line">
+            <title>Sintex percentage</title>
+          </path>
+          {mainTankPoints.length > 0 && (
+            <circle
+              cx={mainTankPoints[mainTankPoints.length - 1].x}
+              cy={mainTankPoints[mainTankPoints.length - 1].y}
+              r="5"
+              className="blynk-history-current-point main-tank-point"
+            />
+          )}
+          {sintexPoints.length > 0 && (
+            <circle
+              cx={sintexPoints[sintexPoints.length - 1].x}
+              cy={sintexPoints[sintexPoints.length - 1].y}
+              r="5"
+              className="blynk-history-current-point sintex-point"
+            />
+          )}
+        </g>
         {hoveredPoint && hoveredX !== null && (
           <g className="blynk-chart-hover" pointerEvents="none">
             <line x1={hoveredX} y1={chart.top} x2={hoveredX} y2={chart.bottom} className="blynk-chart-crosshair" />
