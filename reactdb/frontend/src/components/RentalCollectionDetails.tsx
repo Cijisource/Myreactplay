@@ -89,11 +89,538 @@ interface FormData {
   screenshot: File | null;
 }
 
+interface DailyRoomCollection {
+  occupancyId: number;
+  tenantName: string;
+  roomNumber: string;
+  paymentDate: string;
+  collectedAmount: number;
+}
+
 function getDefaultMonthValue() {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   return `${year}-${month}`;
+}
+
+function MonthlyRoomCollectionTable({
+  balances,
+  collections,
+  selectedOccupancyId
+}: {
+  balances: MonthlyPaymentStatus[];
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const filteredBalances = selectedOccupancyId === 'all'
+    ? balances
+    : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
+  const filteredCollections = selectedOccupancyId === 'all'
+    ? collections
+    : collections.filter((collection) => String(collection.occupancyId) === selectedOccupancyId);
+  const balancesByOccupancy = new Map(filteredBalances.map((payment) => [payment.occupancyId, payment]));
+  const collectionOccupancyIds = new Set(filteredCollections.map((collection) => collection.occupancyId));
+  const rows = [
+    ...filteredCollections.map((collection) => {
+      const payment = balancesByOccupancy.get(collection.occupancyId);
+      return {
+        ...collection,
+        rentReceived: Number(payment?.rentReceived) || 0,
+        paymentStatus: payment?.paymentStatus ?? 'pending' as const,
+        outstanding: Number(payment?.rentBalance) || 0
+      };
+    }),
+    ...filteredBalances
+      .filter((payment) => !collectionOccupancyIds.has(payment.occupancyId))
+      .map((payment) => ({
+        occupancyId: payment.occupancyId,
+        tenantName: payment.tenantName,
+        roomNumber: String(payment.roomNumber),
+        paymentDate: '',
+        collectedAmount: 0,
+        rentReceived: Number(payment.rentReceived) || 0,
+        paymentStatus: payment.paymentStatus,
+        outstanding: Number(payment.rentBalance) || 0
+      }))
+  ].sort((first, second) => {
+    const outstandingDifference = second.outstanding - first.outstanding;
+    if (outstandingDifference !== 0) return outstandingDifference;
+    if (!first.paymentDate && second.paymentDate) return 1;
+    if (first.paymentDate && !second.paymentDate) return -1;
+    return first.paymentDate.localeCompare(second.paymentDate)
+      || String(first.roomNumber).localeCompare(String(second.roomNumber), undefined, { numeric: true, sensitivity: 'base' });
+  });
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  if (rows.length === 0) {
+    return <div className="empty-state compact"><p>No room-wise rental data is available for this month.</p></div>;
+  }
+
+  return (
+    <section className="rental-monthly-room-balance-section">
+      <div className="rental-monthly-room-balance-heading">
+        <div>
+          <h4>Monthly room rent summary</h4>
+          <p>Collections, rent received, payment status, and month-end balance by room.</p>
+        </div>
+        <span>{new Set(rows.map((row) => String(row.roomNumber))).size} rooms</span>
+      </div>
+      <div className="rental-monthly-room-table-wrap rental-monthly-room-balance-wrap">
+        <table className="rental-monthly-room-table rental-monthly-room-balance-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Room</th>
+              <th scope="col">Tenant</th>
+              <th scope="col">Collected on date</th>
+              <th scope="col">Rent received</th>
+              <th scope="col">Rent status</th>
+              <th scope="col">Outstanding at month end</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.occupancyId}-${row.paymentDate || 'no-payment'}`}>
+                <td className={row.paymentDate ? 'rental-room-balance-date' : 'rental-room-balance-no-payment'}>
+                  {row.paymentDate
+                    ? new Date(`${row.paymentDate.split('T')[0]}T00:00:00`).toLocaleDateString('en-IN')
+                    : 'No payment'}
+                </td>
+                <td><span className="rental-room-balance-room">Room {row.roomNumber}</span></td>
+                <td className="rental-room-balance-tenant">{row.tenantName}</td>
+                <td className="collected rental-room-balance-amount">{formatCurrency(row.collectedAmount)}</td>
+                <td className="rental-room-balance-amount">{formatCurrency(row.rentReceived)}</td>
+                <td>
+                  <span className={`rental-rent-status rental-rent-status--${row.paymentStatus}`}>
+                    {row.paymentStatus === 'merged' ? 'No rent due' : row.paymentStatus}
+                  </span>
+                </td>
+                <td className="outstanding rental-room-balance-amount">{formatCurrency(row.outstanding)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function DailyRoomCollectionByDateTable({
+  month,
+  balances,
+  collections,
+  selectedOccupancyId
+}: {
+  month: string;
+  balances: MonthlyPaymentStatus[];
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const selectedBalances = selectedOccupancyId === 'all'
+    ? balances
+    : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
+  const selectedOccupancyIds = new Set(selectedBalances.map((payment) => payment.occupancyId));
+  const filteredCollections = collections.filter((collection) =>
+    selectedOccupancyIds.has(collection.occupancyId)
+      && collection.paymentDate.split('T')[0].startsWith(`${month}-`)
+  );
+  const groups = filteredCollections.reduce<Record<string, DailyRoomCollection[]>>((byDate, collection) => {
+    const date = collection.paymentDate.split('T')[0];
+    (byDate[date] ||= []).push(collection);
+    return byDate;
+  }, {});
+  const monthlyOutstanding = selectedBalances.reduce((sum, payment) => sum + (Number(payment.rentBalance) || 0), 0);
+  const monthlyExpected = selectedBalances.reduce(
+    (sum, payment) => sum + (Number(payment.proRataRent) || 0) + (Number(payment.charges) || 0),
+    0
+  );
+  const collectionsByDate = filteredCollections.reduce<Record<string, number>>((totals, collection) => {
+    const date = collection.paymentDate.split('T')[0];
+    totals[date] = (totals[date] || 0) + collection.collectedAmount;
+    return totals;
+  }, {});
+  const sortedDates = Object.keys(groups).sort((first, second) => first.localeCompare(second));
+  const pendingByDate = new Map<string, number>();
+  let futureCollectionTotal = 0;
+  for (let index = sortedDates.length - 1; index >= 0; index -= 1) {
+    const date = sortedDates[index];
+    pendingByDate.set(date, Math.max(0, monthlyOutstanding + futureCollectionTotal));
+    futureCollectionTotal += collectionsByDate[date] || 0;
+  }
+  const maxPending = Math.max(0, ...pendingByDate.values());
+  const pendingScale = monthlyExpected > 0 ? monthlyExpected : maxPending;
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  return (
+    <section className="rental-daily-room-collection">
+      <div className="rental-daily-room-collection-heading">
+        <h4>Date-wise room collection</h4>
+        <p>Daily totals are grouped by payment date; pending rent is estimated from month-end balances and later collections.</p>
+      </div>
+      {Object.keys(groups).length === 0 ? (
+        <div className="empty-state compact">
+          <p>No dated collections are available for this month and room filter.</p>
+        </div>
+      ) : (
+        <div className="rental-monthly-room-table-wrap">
+          <table className="rental-monthly-room-table rental-daily-room-collection-table">
+            <thead>
+              <tr>
+                <th scope="col">Room</th>
+                <th scope="col">Tenant</th>
+                <th scope="col">Collection on date</th>
+              </tr>
+            </thead>
+            {Object.entries(groups)
+              .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
+              .map(([date, dateCollections]) => {
+                const total = dateCollections.reduce((sum, collection) => sum + collection.collectedAmount, 0);
+                const pendingRent = pendingByDate.get(date) ?? 0;
+                const pendingPercentage = pendingScale > 0
+                  ? Math.min(100, Math.max(0, (pendingRent / pendingScale) * 100))
+                  : 0;
+                const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric'
+                });
+                return (
+                  <tbody key={date}>
+                    <tr className="rental-daily-room-date-group">
+                      <th colSpan={3} scope="rowgroup">
+                        <div className="rental-daily-room-date-summary">
+                          <div className="rental-daily-room-date-title">
+                            <span>{formattedDate}</span>
+                            <small>{dateCollections.length} {dateCollections.length === 1 ? 'payment' : 'payments'}</small>
+                          </div>
+                          <strong className="rental-daily-room-date-total">
+                            <small>Daily total</small>
+                            {formatCurrency(total)}
+                          </strong>
+                        </div>
+                        <div className="rental-daily-room-pending">
+                          <div className="rental-daily-room-pending-label">
+                            <span>Estimated pending rent after date</span>
+                            <strong>
+                              {formatCurrency(pendingRent)}
+                              <small>{pendingPercentage.toLocaleString('en-IN', { maximumFractionDigits: 0 })}%</small>
+                            </strong>
+                          </div>
+                          <div
+                            className="rental-daily-room-pending-track"
+                            role="progressbar"
+                            aria-label={`Estimated pending rent after ${formattedDate}`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={pendingPercentage}
+                            aria-valuetext={`${formatCurrency(pendingRent)} pending`}
+                          >
+                            <span style={{ width: `${pendingPercentage}%` }} />
+                          </div>
+                        </div>
+                      </th>
+                    </tr>
+                    {dateCollections
+                      .sort((first, second) =>
+                        String(first.roomNumber).localeCompare(String(second.roomNumber), undefined, {
+                          numeric: true,
+                          sensitivity: 'base'
+                        })
+                      )
+                      .map((collection) => (
+                        <tr key={collection.occupancyId}>
+                          <td><span className="rental-daily-room-number">Room {collection.roomNumber}</span></td>
+                          <td>{collection.tenantName}</td>
+                          <td className="collected rental-daily-room-amount">{formatCurrency(collection.collectedAmount)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                );
+              })}
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MonthlyRoomDailyChart({
+  month,
+  balances,
+  collections,
+  selectedOccupancyId
+}: {
+  month: string;
+  balances: MonthlyPaymentStatus[];
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const [activeDate, setActiveDate] = useState<string | null>(null);
+  const [yearValue, monthValue] = month.split('-').map(Number);
+  const daysInMonth = new Date(yearValue, monthValue, 0).getDate();
+  const selectedBalances = selectedOccupancyId === 'all'
+    ? balances
+    : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
+  const selectedIds = new Set(selectedBalances.map((payment) => payment.occupancyId));
+  const selectedCollections = collections.filter((collection) => selectedIds.has(collection.occupancyId));
+  const collectionsByDate = selectedCollections.reduce<Record<string, { amount: number; roomNumbers: Set<string> }>>((totals, collection) => {
+    const date = collection.paymentDate.split('T')[0];
+    const dailyCollection = totals[date] ?? { amount: 0, roomNumbers: new Set<string>() };
+    dailyCollection.amount += collection.collectedAmount;
+    dailyCollection.roomNumbers.add(collection.roomNumber);
+    totals[date] = dailyCollection;
+    return totals;
+  }, {});
+  const dates = Array.from({ length: daysInMonth }, (_, index) => {
+    const day = index + 1;
+    const date = `${month}-${String(day).padStart(2, '0')}`;
+    const dailyCollection = collectionsByDate[date];
+    return {
+      day,
+      date,
+      collection: dailyCollection?.amount ?? 0,
+      roomNumbers: dailyCollection
+        ? Array.from(dailyCollection.roomNumbers).sort((first, second) =>
+          first.localeCompare(second, undefined, { numeric: true, sensitivity: 'base' })
+        )
+        : []
+    };
+  });
+  const chart = { width: 1100, height: 390, left: 24, right: 1076, top: 28, bottom: 330 };
+  const maxCollection = Math.max(0, ...dates.map((point) => point.collection));
+  const collectionMax = maxCollection > 0 ? maxCollection * 1.12 : 1;
+  const plotWidth = chart.right - chart.left;
+  const xForIndex = (index: number) => chart.left + (index + 0.5) / dates.length * plotWidth;
+  const yForCollection = (value: number) => chart.bottom - value / collectionMax * (chart.bottom - chart.top);
+  const barWidth = Math.min(24, plotWidth / dates.length * 0.68);
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const monthTitle = new Date(yearValue, monthValue - 1, 1).toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric'
+  });
+  const selectedLabel = selectedOccupancyId === 'all'
+    ? 'Multiple Rooms'
+    : selectedBalances[0]
+      ? `Room ${selectedBalances[0].roomNumber}`
+      : 'Selected Room';
+
+  return (
+    <div className="rental-daily-chart-wrap">
+      <h4 className="rental-daily-chart-title">{monthTitle} Daily Collection ({selectedLabel})</h4>
+      <svg
+        className="rental-daily-chart"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        role="img"
+        aria-label={`Daily rental collection for ${selectedLabel} in ${month}`}
+      >
+        <line x1={chart.left} y1={chart.bottom} x2={chart.right} y2={chart.bottom} className="rental-daily-chart-baseline" />
+        {dates.map((point, index) => {
+          const x = xForIndex(index);
+          const y = yForCollection(point.collection);
+          return (
+            <g key={point.date}>
+              <rect
+                x={x - barWidth / 2}
+                y={y}
+                width={barWidth}
+                height={Math.max(0, chart.bottom - y)}
+                rx="3"
+                className="rental-daily-chart-bar"
+                tabIndex={point.collection > 0 ? 0 : undefined}
+                aria-label={`${point.date}: ${formatCurrency(point.collection)} collected from rooms ${point.roomNumbers.join(', ') || 'none'}`}
+                onMouseEnter={() => setActiveDate(point.date)}
+                onMouseLeave={() => setActiveDate(null)}
+                onFocus={() => setActiveDate(point.date)}
+                onBlur={() => setActiveDate(null)}
+              >
+                <title>{`${point.date}: Collected ${formatCurrency(point.collection)}\nRooms: ${point.roomNumbers.join(', ') || 'None'}`}</title>
+              </rect>
+              {(point.day === 1 || point.day % 5 === 0 || point.day === daysInMonth) && (
+                <text x={x} y={chart.bottom + 25} textAnchor="middle" className="rental-daily-chart-axis-label">
+                  {point.day}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {activeDate && (() => {
+          const pointIndex = dates.findIndex((point) => point.date === activeDate);
+          const point = dates[pointIndex];
+          if (!point) return null;
+
+          const tooltipWidth = 250;
+          const tooltipHeight = 54;
+          const tooltipX = Math.max(
+            chart.left,
+            Math.min(xForIndex(pointIndex) - tooltipWidth / 2, chart.right - tooltipWidth)
+          );
+          const tooltipY = Math.max(chart.top, yForCollection(point.collection) - tooltipHeight - 8);
+          const visibleRooms = point.roomNumbers.slice(0, 7).join(', ');
+          const hiddenRoomCount = point.roomNumbers.length - 7;
+          const roomLabel = point.roomNumbers.length === 0
+            ? 'No rooms recorded'
+            : `Rooms: ${visibleRooms}${hiddenRoomCount > 0 ? ` + ${hiddenRoomCount} more` : ''}`;
+
+          return (
+            <g className="rental-daily-chart-tooltip" pointerEvents="none">
+              <rect
+                x={tooltipX}
+                y={tooltipY}
+                width={tooltipWidth}
+                height={tooltipHeight}
+                rx="7"
+                className="rental-daily-chart-tooltip-box"
+              />
+              <text x={tooltipX + 11} y={tooltipY + 20} className="rental-daily-chart-tooltip-primary">
+                {point.date} | {formatCurrency(point.collection)}
+              </text>
+              <text x={tooltipX + 11} y={tooltipY + 40} className="rental-daily-chart-tooltip-secondary">
+                {roomLabel}
+              </text>
+            </g>
+          );
+        })()}
+      </svg>
+    </div>
+  );
+}
+
+function MonthlyRoomCollectionSummary({
+  month,
+  balances,
+  collections,
+  selectedOccupancyId
+}: {
+  month: string;
+  balances: MonthlyPaymentStatus[];
+  collections: DailyRoomCollection[];
+  selectedOccupancyId: string;
+}) {
+  const selectedBalances = selectedOccupancyId === 'all'
+    ? balances
+    : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
+  const selectedOccupancyIds = new Set(selectedBalances.map((payment) => payment.occupancyId));
+  const selectedCollections = collections.filter((collection) =>
+    selectedOccupancyIds.has(collection.occupancyId)
+      && collection.paymentDate.split('T')[0].startsWith(`${month}-`)
+  );
+  const dailyTotals = selectedCollections.reduce<Record<string, { amount: number; roomNumbers: Set<string> }>>((totals, collection) => {
+    const date = collection.paymentDate.split('T')[0];
+    const dailyTotal = totals[date] ?? { amount: 0, roomNumbers: new Set<string>() };
+    dailyTotal.amount += collection.collectedAmount;
+    dailyTotal.roomNumbers.add(collection.roomNumber);
+    totals[date] = dailyTotal;
+    return totals;
+  }, {});
+  const highestCollection = Object.entries(dailyTotals)
+    .sort(([firstDate, first], [secondDate, second]) =>
+      second.amount - first.amount || firstDate.localeCompare(secondDate)
+    )[0];
+  const statuses: Array<{ key: MonthlyPaymentStatus['paymentStatus']; label: string }> = [
+    { key: 'paid', label: 'Paid' },
+    { key: 'partial', label: 'Partial' },
+    { key: 'pending', label: 'Pending' },
+    { key: 'merged', label: 'No rent due' }
+  ];
+  const formatCurrency = (value: number) => `₹ ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const expectedRent = selectedBalances.reduce((total, payment) => total + (Number(payment.proRataRent) || 0), 0);
+  const collectedRent = selectedBalances.reduce((total, payment) => total + (Number(payment.rentReceived) || 0), 0);
+  const progressPercent = expectedRent > 0 ? (collectedRent / expectedRent) * 100 : 0;
+  const progressValue = Math.min(100, Math.max(0, progressPercent));
+  const highestDateLabel = highestCollection
+    ? new Date(`${highestCollection[0]}T00:00:00`).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short'
+    })
+    : null;
+  const highestRooms = highestCollection
+    ? Array.from(highestCollection[1].roomNumbers).sort((first, second) =>
+      first.localeCompare(second, undefined, { numeric: true, sensitivity: 'base' })
+    )
+    : [];
+
+  return (
+    <div className="rental-monthly-collection-summary">
+      <section className="rental-monthly-rent-progress" aria-label="Monthly rent collection progress">
+        <div className="rental-monthly-rent-progress-heading">
+          <div>
+            <h4>Rent collection progress</h4>
+            <p>For the selected month and room filter</p>
+          </div>
+          <strong>{progressPercent.toLocaleString('en-IN', { maximumFractionDigits: 1 })}%</strong>
+        </div>
+        <div className="rental-monthly-rent-progress-metrics">
+          <div>
+            <span>Expected rent to collect</span>
+            <strong>{formatCurrency(expectedRent)}</strong>
+          </div>
+          <div>
+            <span>Rent collected so far</span>
+            <strong>{formatCurrency(collectedRent)}</strong>
+          </div>
+        </div>
+        <div
+          className="rental-monthly-rent-progress-track"
+          role="progressbar"
+          aria-label="Rent collection progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressValue}
+          aria-valuetext={`${progressPercent.toLocaleString('en-IN', { maximumFractionDigits: 1 })}% collected`}
+        >
+          <span style={{ width: `${progressValue}%` }} />
+        </div>
+      </section>
+      <section className="rental-monthly-summary-card rental-monthly-highest-card">
+        <h4>Highest Collection Day</h4>
+        {highestCollection ? (
+          <>
+            <strong className="rental-monthly-highest-date">{highestDateLabel}</strong>
+            <p>{formatCurrency(highestCollection[1].amount)} collected from rooms {highestRooms.join(', ')}</p>
+          </>
+        ) : (
+          <p>No collection has been recorded for this month and room filter.</p>
+        )}
+      </section>
+      <section className="rental-monthly-summary-card rental-monthly-status-card">
+        <div className="rental-room-status-header">
+          <h4>Room Rent Status</h4>
+          <span>
+            {new Set(selectedBalances.map((payment) => String(payment.roomNumber))).size} rooms
+          </span>
+        </div>
+        <ul>
+          {statuses.map(({ key, label }) => {
+            const rooms = Array.from(new Set(selectedBalances
+              .filter((payment) => payment.paymentStatus === key)
+              .map((payment) => String(payment.roomNumber))))
+              .sort((first, second) => first.localeCompare(second, undefined, {
+                numeric: true,
+                sensitivity: 'base'
+              }));
+            return (
+              <li key={key} className={`rental-room-status-item rental-room-status-item--${key}`}>
+                <div className="rental-room-status-summary">
+                  <span className="rental-room-status-name">
+                    <i className="rental-room-status-dot" aria-hidden="true" />
+                    {label}
+                  </span>
+                  <span className="rental-room-status-count">{rooms.length}</span>
+                </div>
+                <div className="rental-room-status-rooms" aria-label={`${label} rooms`}>
+                  {rooms.length > 0
+                    ? rooms.map((roomNumber) => <span key={roomNumber}>Room {roomNumber}</span>)
+                    : <span className="rental-room-status-empty">No rooms</span>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
 }
 
 const getPreviousMonthValue = (monthValue?: string): string => {
@@ -120,9 +647,23 @@ const getPreviousMonthValue = (monthValue?: string): string => {
   return `${previousYear}-${String(previousMonth).padStart(2, '0')}`;
 };
 
+const isDailyRoomCollection = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const row = value as Record<string, unknown>;
+  return Number.isInteger(Number(row.occupancyId))
+    && typeof row.tenantName === 'string'
+    && row.roomNumber !== null
+    && row.roomNumber !== undefined
+    && typeof row.paymentDate === 'string'
+    && Number.isFinite(Number(row.collectedAmount));
+};
+
 export default function RentalCollectionDetails() {
   const { hasRole, hasAnyRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<'collection' | 'tracking'>('collection');
+  const [activeTab, setActiveTab] = useState<'collection' | 'trends' | 'tracking'>('collection');
   const [occupancyOptions, setOccupancyOptions] = useState<OccupancyOption[]>([]);
   const [activeOccupancyIds, setActiveOccupancyIds] = useState<Set<number>>(new Set());
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
@@ -153,6 +694,13 @@ export default function RentalCollectionDetails() {
   const [currentMonthPayments, setCurrentMonthPayments] = useState<MonthlyPaymentStatus[]>([]);
   const [currentMonthLoading, setCurrentMonthLoading] = useState(false);
   const [currentMonthError, setCurrentMonthError] = useState<string | null>(null);
+  const [selectedTrendsMonth, setSelectedTrendsMonth] = useState(getDefaultMonthValue);
+  const [monthlyRoomStatuses, setMonthlyRoomStatuses] = useState<MonthlyPaymentStatus[]>([]);
+  const [dailyRoomCollections, setDailyRoomCollections] = useState<DailyRoomCollection[]>([]);
+  const [dailyCollectionsLoading, setDailyCollectionsLoading] = useState(false);
+  const [dailyCollectionsError, setDailyCollectionsError] = useState<string | null>(null);
+  const [dailyCollectionsRetry, setDailyCollectionsRetry] = useState(0);
+  const [selectedTrendsOccupancyId, setSelectedTrendsOccupancyId] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<PaymentStatusFilter>(null);
   const [tenantReviews, setTenantReviews] = useState<Record<number, TenantReviewState>>({});
   const [expandedReviewRows, setExpandedReviewRows] = useState<Record<number, boolean>>({});
@@ -572,6 +1120,61 @@ export default function RentalCollectionDetails() {
     fetchOccupancies();
     fetchCurrentMonthPayments();
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'trends') {
+      return;
+    }
+
+    let cancelled = false;
+    const fetchMonthRoomDetails = async () => {
+      setDailyCollectionsLoading(true);
+      setDailyCollectionsError(null);
+      setMonthlyRoomStatuses([]);
+      setDailyRoomCollections([]);
+
+      try {
+        const [balancesResponse, dailyResponse] = await Promise.all([
+          apiService.getPaymentsByMonth(selectedTrendsMonth),
+          apiService.getDailyRentalPayments(selectedTrendsMonth)
+        ]);
+        const balancesData: unknown = balancesResponse.data ?? balancesResponse;
+        const dailyData: unknown = dailyResponse.data ?? dailyResponse;
+
+        if (!Array.isArray(balancesData) || !Array.isArray(dailyData) || !dailyData.every(isDailyRoomCollection)) {
+          throw new Error('Room collection data was not in the expected format.');
+        }
+
+        if (cancelled) {
+          return;
+        }
+        setMonthlyRoomStatuses(balancesData as MonthlyPaymentStatus[]);
+        setDailyRoomCollections(dailyData.map((row) => ({
+          occupancyId: Number(row.occupancyId),
+          tenantName: String(row.tenantName),
+          roomNumber: String(row.roomNumber),
+          paymentDate: String(row.paymentDate),
+          collectedAmount: Number(row.collectedAmount)
+        })));
+      } catch (fetchError) {
+        if (cancelled) {
+          return;
+        }
+        const message = fetchError instanceof Error ? fetchError.message : 'Failed to load room-wise collections.';
+        setDailyCollectionsError(message);
+        console.error('Error fetching room-wise monthly collections:', fetchError);
+      } finally {
+        if (!cancelled) {
+          setDailyCollectionsLoading(false);
+        }
+      }
+    };
+
+    void fetchMonthRoomDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, selectedTrendsMonth, dailyCollectionsRetry]);
 
   useEffect(() => {
     if (!showForm) {
@@ -1590,6 +2193,17 @@ export default function RentalCollectionDetails() {
         >
           Collection
         </button>
+        <button
+          type="button"
+          id="rental-trends-tab"
+          className={`rental-collection-tab ${activeTab === 'trends' ? 'active' : ''}`}
+          onClick={() => setActiveTab('trends')}
+          role="tab"
+          aria-selected={activeTab === 'trends'}
+          aria-controls="rental-trends-tabpanel"
+        >
+          Monthly Trends
+        </button>
         {hasAnyRole(['admin', 'manager', 'accountant']) && (
           <button
             type="button"
@@ -1605,6 +2219,105 @@ export default function RentalCollectionDetails() {
 
       {activeTab === 'tracking' ? (
         <PaymentTracking />
+      ) : activeTab === 'trends' ? (
+        <section
+          id="rental-trends-tabpanel"
+          className="rental-monthly-trends-panel"
+          role="tabpanel"
+          aria-labelledby="rental-trends-tab"
+        >
+          <div className="rental-monthly-trends-heading">
+            <div>
+              <span className="rental-monthly-trends-eyebrow">MONTHLY ROOM PERFORMANCE</span>
+              <h3>Monthly Rental Collection Trends</h3>
+              <p>Daily collection and estimated outstanding by room for the selected month.</p>
+            </div>
+          </div>
+          <div className="rental-monthly-room-breakdown">
+            <div className="rental-monthly-room-breakdown-header">
+              <div>
+                <h4>Daily collection</h4>
+                <p>Hover or focus a bar to see its amount and room numbers; select a room to filter the trend.</p>
+              </div>
+              <div className="rental-monthly-room-filters">
+                <label htmlFor="rental-trends-month">
+                  Month
+                  <input
+                    id="rental-trends-month"
+                    type="month"
+                    value={selectedTrendsMonth}
+                    onChange={(event) => {
+                      if (/^\d{4}-\d{2}$/.test(event.target.value)) {
+                        setSelectedTrendsMonth(event.target.value);
+                        setSelectedTrendsOccupancyId('all');
+                      }
+                    }}
+                    required
+                  />
+                </label>
+                <label htmlFor="rental-trends-room">
+                  Room
+                  <select
+                    id="rental-trends-room"
+                    value={selectedTrendsOccupancyId}
+                    onChange={(event) => setSelectedTrendsOccupancyId(event.target.value)}
+                  >
+                    <option value="all">All rooms</option>
+                    {monthlyRoomStatuses.map((payment) => (
+                      <option key={payment.occupancyId} value={payment.occupancyId}>
+                        Room {payment.roomNumber} — {payment.tenantName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+            {dailyCollectionsLoading ? (
+              <LoadingSpinner text="Loading room-wise collections" />
+            ) : dailyCollectionsError ? (
+              <div className="error-alert" role="alert">
+                <span>{dailyCollectionsError}</span>
+                <button
+                  type="button"
+                  className="rental-monthly-trends-retry"
+                  onClick={() => setDailyCollectionsRetry((retry) => retry + 1)}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : monthlyRoomStatuses.length > 0 || dailyRoomCollections.length > 0 ? (
+              <>
+                <MonthlyRoomDailyChart
+                  month={selectedTrendsMonth}
+                  balances={monthlyRoomStatuses}
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+                <MonthlyRoomCollectionSummary
+                  month={selectedTrendsMonth}
+                  balances={monthlyRoomStatuses}
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+                <DailyRoomCollectionByDateTable
+                  month={selectedTrendsMonth}
+                  balances={monthlyRoomStatuses}
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+                <MonthlyRoomCollectionTable
+                  balances={monthlyRoomStatuses}
+                  collections={dailyRoomCollections}
+                  selectedOccupancyId={selectedTrendsOccupancyId}
+                />
+              </>
+            ) : (
+              <div className="empty-state compact">
+                <p>No room-wise rental data is available for this month.</p>
+              </div>
+            )}
+          </div>
+        </section>
       ) : (
         <>
       {error && (

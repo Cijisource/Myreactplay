@@ -9,6 +9,7 @@
 .rental-collection-tabs {
   display: flex;
   gap: 8px;
+  overflow-x: auto;
   margin: 0 0 24px;
   border-bottom: 1px solid #cbd5e1;
 }
@@ -22,6 +23,8 @@
   font: inherit;
   font-weight: 600;
   padding: 10px 16px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .rental-collection-tab:hover,
@@ -31,6 +34,857 @@
 
 .rental-collection-tab.active {
   border-bottom-color: #2563eb;
+}
+
+.rental-monthly-trends-panel {
+  padding: 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.rental-monthly-trends-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.rental-monthly-trends-eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.rental-monthly-trends-heading h3 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 20px;
+}
+
+.rental-monthly-trends-heading p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.rental-monthly-trends-retry {
+  padding: 7px 12px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 7px !important;
+  background: #fff !important;
+  color: #334155 !important;
+  font-size: 13px !important;
+}
+
+.rental-monthly-room-breakdown {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.rental-monthly-room-breakdown-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.rental-monthly-room-breakdown-header h4 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 16px;
+}
+
+.rental-monthly-room-breakdown-header p {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.rental-monthly-room-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.rental-monthly-room-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rental-monthly-room-filters input,
+.rental-monthly-room-filters select {
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
+.rental-monthly-room-filters select {
+  max-width: 260px;
+}
+
+.rental-daily-chart-wrap {
+  width: 100%;
+  margin: 18px 0 24px;
+  padding: 16px 18px 10px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.rental-daily-chart-title {
+  margin: 0 0 8px;
+  color: #1f2937;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rental-daily-chart {
+  display: block;
+  width: 100%;
+  min-width: 650px;
+  height: auto;
+}
+
+.rental-daily-chart-baseline {
+  stroke: #e5e7eb;
+  stroke-width: 1;
+}
+
+.rental-daily-chart-axis-label {
+  fill: #6b7280;
+  font-size: 12px;
+}
+
+.rental-daily-chart-bar {
+  fill: #4f46e5;
+  transition: fill 120ms ease;
+}
+
+.rental-daily-chart-bar:hover {
+  fill: #16a34a;
+}
+
+.rental-daily-chart-bar:focus {
+  fill: #16a34a;
+  outline: none;
+}
+
+.rental-daily-chart-tooltip-box {
+  fill: #0f172a;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.22));
+}
+
+.rental-daily-chart-tooltip-primary {
+  fill: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rental-daily-chart-tooltip-secondary {
+  fill: #cbd5e1;
+  font-size: 11px;
+}
+
+.rental-monthly-collection-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 18px 0 24px;
+}
+
+.rental-monthly-summary-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.rental-monthly-summary-card h4 {
+  margin: 0 0 10px;
+  color: #1e293b;
+  font-size: 16px;
+}
+
+.rental-monthly-highest-date {
+  display: block;
+  color: #16a34a;
+  font-size: 25px;
+}
+
+.rental-monthly-highest-card {
+  display: grid;
+  grid-template-columns: minmax(170px, auto) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 18px;
+  padding: 12px 16px;
+}
+
+.rental-monthly-highest-card h4 {
+  margin: 0;
+}
+
+.rental-monthly-highest-card .rental-monthly-highest-date {
+  font-size: 21px;
+  white-space: nowrap;
+}
+
+.rental-monthly-highest-card p {
+  margin: 0;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.rental-monthly-rent-progress {
+  padding: 24px;
+  border: 1px solid #cbdaf0;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #f8faff 0%, #f0f9ff 58%, #f0fdf4 100%);
+  box-shadow: 0 8px 22px rgba(30, 64, 175, 0.08);
+}
+
+.rental-monthly-rent-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.rental-monthly-rent-progress-heading h4 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.rental-monthly-rent-progress-heading p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.rental-monthly-rent-progress-heading > strong {
+  min-width: 90px;
+  padding: 8px 14px;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  background: rgba(240, 253, 244, 0.9);
+  color: #15803d;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rental-monthly-rent-progress-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.rental-monthly-rent-progress-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 16px 18px;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.rental-monthly-rent-progress-metrics span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rental-monthly-rent-progress-metrics strong {
+  color: #1e293b;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rental-monthly-rent-progress-track {
+  height: 14px;
+  margin-top: 20px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dbe3ef;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+.rental-monthly-rent-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7c3aed 0%, #3b82f6 42%, #06b6d4 72%, #22c55e 100%);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.28);
+  transition: width 300ms ease;
+}
+
+.rental-room-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.rental-room-status-header h4 {
+  margin: 0;
+}
+
+.rental-room-status-header > span {
+  padding: 5px 9px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rental-monthly-status-card ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rental-room-status-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.rental-room-status-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.rental-room-status-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rental-room-status-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rental-room-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.rental-room-status-item--paid .rental-room-status-dot {
+  background: #22c55e;
+}
+
+.rental-room-status-item--partial .rental-room-status-dot {
+  background: #f59e0b;
+}
+
+.rental-room-status-item--pending .rental-room-status-dot {
+  background: #ef4444;
+}
+
+.rental-room-status-item--merged .rental-room-status-dot {
+  background: #8b5cf6;
+}
+
+.rental-room-status-count {
+  min-width: 24px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rental-room-status-item--paid .rental-room-status-count {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.rental-room-status-item--partial .rental-room-status-count {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rental-room-status-item--pending .rental-room-status-count {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.rental-room-status-item--merged .rental-room-status-count {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.rental-room-status-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.rental-room-status-rooms > span:not(.rental-room-status-empty) {
+  padding: 3px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rental-room-status-empty {
+  color: #94a3b8;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.rental-monthly-room-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+
+.rental-monthly-room-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.rental-monthly-room-balance-section {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.rental-monthly-room-balance-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.rental-monthly-room-balance-heading h4 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 16px;
+}
+
+.rental-monthly-room-balance-heading p {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.rental-monthly-room-balance-heading > span {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rental-monthly-room-balance-wrap {
+  border-color: #e2e8f0;
+  border-radius: 9px;
+}
+
+.rental-monthly-room-balance-table {
+  min-width: 1080px;
+}
+
+.rental-monthly-room-balance-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 13px;
+  padding-bottom: 13px;
+  background: #f8fafc;
+}
+
+.rental-monthly-room-balance-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.rental-monthly-room-balance-table tbody tr:nth-child(even) {
+  background: #fbfdff;
+}
+
+.rental-monthly-room-balance-table tbody tr:hover {
+  background: #f1f5f9;
+}
+
+.rental-monthly-room-balance-table .rental-room-balance-date,
+.rental-monthly-room-balance-table .rental-room-balance-no-payment {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.rental-monthly-room-balance-table .rental-room-balance-no-payment {
+  font-style: italic;
+}
+
+.rental-room-balance-room {
+  display: inline-block;
+  padding: 4px 8px;
+  border: 1px solid #dbeafe;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rental-room-balance-tenant {
+  font-weight: 600;
+}
+
+.rental-monthly-room-balance-table .rental-room-balance-amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rental-monthly-room-balance-table td:nth-child(6) {
+  text-align: center;
+}
+
+.rental-monthly-room-table th,
+.rental-monthly-room-table td {
+  padding: 11px 13px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rental-monthly-room-table th {
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rental-monthly-room-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rental-monthly-room-table .collected {
+  color: #15803d;
+  font-weight: 700;
+}
+
+.rental-monthly-room-table .outstanding {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.rental-rent-status {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.rental-rent-status--paid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.rental-rent-status--partial {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rental-rent-status--pending {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.rental-rent-status--merged {
+  background: #ede9fe;
+  color: #5b21b6;
+  text-transform: none;
+}
+
+.rental-daily-room-collection {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.rental-daily-room-collection-heading h4 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 17px;
+}
+
+.rental-daily-room-collection-heading p {
+  margin: 5px 0 14px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.rental-daily-room-collection-table {
+  min-width: 560px;
+}
+
+.rental-daily-room-collection-table thead th {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: #f8fafc;
+}
+
+.rental-daily-room-collection-table tbody tr:not(.rental-daily-room-date-group) {
+  transition: background-color 120ms ease;
+}
+
+.rental-daily-room-collection-table tbody tr:not(.rental-daily-room-date-group):hover {
+  background: #f8fafc;
+}
+
+.rental-daily-room-collection-table .rental-daily-room-date-group th {
+  padding: 12px 14px;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  color: #334155;
+  text-transform: none;
+}
+
+.rental-daily-room-date-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rental-daily-room-date-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 9px;
+  text-align: left;
+}
+
+.rental-daily-room-date-title > span {
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rental-daily-room-date-title small {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.rental-daily-room-date-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid #bbf7d0;
+  border-radius: 9px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rental-daily-room-date-total small {
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rental-daily-room-pending {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.rental-daily-room-pending-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.rental-daily-room-pending-label strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  color: #b45309;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rental-daily-room-pending-label strong small {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.rental-daily-room-pending-track {
+  height: 7px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.rental-daily-room-pending-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #facc15 0%, #f97316 52%, #dc2626 100%);
+  transition: width 180ms ease;
+}
+
+.rental-daily-room-number {
+  display: inline-block;
+  padding: 4px 8px;
+  border: 1px solid #dbeafe;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rental-daily-room-amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rental-daily-room-collection-table td:last-child {
+  text-align: right;
+}
+
+@media (max-width: 768px) {
+  .rental-daily-room-collection {
+    padding: 14px;
+  }
+
+  .rental-monthly-room-balance-section {
+    padding: 14px;
+  }
+
+  .rental-monthly-room-balance-heading {
+    align-items: flex-start;
+  }
+
+  .rental-daily-room-date-summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rental-daily-room-date-total {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 768px) {
+  .rental-monthly-trends-panel {
+    padding: 16px;
+  }
+
+  .rental-monthly-highest-card {
+    grid-template-columns: 1fr auto;
+  }
+
+  .rental-monthly-highest-card p {
+    grid-column: 1 / -1;
+  }
+
+  .rental-monthly-rent-progress-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .rental-monthly-rent-progress {
+    padding: 18px;
+  }
+
+  .rental-monthly-room-breakdown-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .rental-monthly-room-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rental-monthly-room-filters select {
+    max-width: none;
+  }
+
+  .rental-monthly-collection-summary {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Alert Styles */
@@ -407,9 +1261,10 @@
 }
 
 .view-income-transactions-btn {
-  width: 30px;
-  height: 30px;
-  margin-left: 4px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  margin-left: 0;
   border-radius: 6px;
 }
 
@@ -418,7 +1273,16 @@
   background: #dcfce7;
 }
 
-.view-income-transactions-btn svg,
+.view-income-transactions-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .income-transactions-close svg {
   width: 17px;
   height: 17px;
@@ -1862,7 +2726,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 2px;
   min-height: 44px;
 }
 
