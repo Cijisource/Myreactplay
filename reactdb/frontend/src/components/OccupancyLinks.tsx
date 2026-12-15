@@ -908,65 +908,29 @@ export default function OccupancyLinks({ showHeading = true }: OccupancyLinksPro
             {filteredAndSorted.length > 0 ? (
               visibleOccupancies.map(occ => {
                 const whatsappUrl = buildWhatsAppUrl(occ);
+                const tenantPhotoPath = occ.azurePhotoUrl || occ.tenantPhoto;
                 return (
                 <tr key={occ.occupancyId} className={`row ${occ.isActive ? 'active' : 'inactive'}`}>
                   <td className="status-cell" data-label="Status">
-                    {occ.tenantPhoto ? (
-                      (() => {
-                        // Prefer explicit azurePhotoUrl if provided by API, otherwise handle absolute URLs
-                        const azureUrl = (occ as any).azurePhotoUrl as string | undefined;
-                        let resolved = '';
-                        if (azureUrl) {
-                          resolved = azureUrl;
-                        } else if (occ.tenantPhoto) {
-                          if (occ.tenantPhoto.startsWith('http://') || occ.tenantPhoto.startsWith('https://')) {
-                            resolved = occ.tenantPhoto;
-                          } else {
-                            resolved = getFileUrl(occ.tenantPhoto);
-                          }
-                        }
-
-                        if (import.meta.env.DEV) {
-                          // eslint-disable-next-line no-console
-                          console.log('[OccupancyLinks] tenantPhoto:', occ.tenantPhoto, 'azurePhotoUrl:', azureUrl, 'resolvedUrl:', resolved);
-                        }
-
-                        if (!resolved) {
-                          return (
-                            <div
-                              className="status-thumb placeholder"
-                              title={`View photos for ${occ.tenantName}`}
-                              onClick={() => {
-                                const tenant = buildTenantFromOccupancy(occ);
-                                setGalleryInitialPhotoIndex(0);
-                                setGalleryInitialTab('photos');
-                                setGalleryTenant(tenant);
-                              }}
-                            >
-                              {occ.tenantName ? occ.tenantName.charAt(0).toUpperCase() : '👤'}
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <img
-                            src={resolved}
-                            alt={occ.tenantName}
-                            className="status-thumb"
-                            loading="lazy"
-                            onError={handleImageError}
-                            title={`View photos for ${occ.tenantName}`}
-                            onClick={() => {
-                              const tenant = buildTenantFromOccupancy(occ);
-                              setGalleryInitialPhotoIndex(0);
-                              setGalleryInitialTab('photos');
-                              setGalleryTenant(tenant);
-                            }}
-                          />
-                        );
-                      })()
+                    {tenantPhotoPath ? (
+                      <img
+                        src={getFileUrl(tenantPhotoPath)}
+                        alt={`${occ.tenantName} tenant photo`}
+                        className="status-thumb tenant-photo-stamp"
+                        loading="lazy"
+                        onError={handleImageError}
+                        title={`View photos for ${occ.tenantName}`}
+                        onClick={() => {
+                          const tenant = buildTenantFromOccupancy(occ);
+                          setGalleryInitialPhotoIndex(0);
+                          setGalleryInitialTab('photos');
+                          setGalleryTenant(tenant);
+                        }}
+                      />
                     ) : (
-                      <div className="status-thumb placeholder">{occ.tenantName ? occ.tenantName.charAt(0).toUpperCase() : '👤'}</div>
+                      <div className="status-thumb tenant-photo-stamp placeholder" aria-label={`No photo for ${occ.tenantName}`}>
+                        {occ.tenantName ? occ.tenantName.charAt(0).toUpperCase() : '👤'}
+                      </div>
                     )}
                     <span className={`badge ${occ.isActive ? 'active' : 'inactive'}`}>
                       {occ.isActive ? '🟢 Active' : '🔴 Ended'}
