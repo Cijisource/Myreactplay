@@ -553,6 +553,13 @@
   white-space: pre-wrap;
 }
 
+.chat-search-highlight {
+  padding: 0 1px;
+  color: #3d2c00;
+  background: #ffe08a;
+  border-radius: 2px;
+}
+
 .chat-reply-preview {
   display: flex;
   flex-direction: column;
