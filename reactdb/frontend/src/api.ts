@@ -623,6 +623,8 @@ export const apiService = {
     data: { date: string; status: 'cleaned' | 'pending' }
   ) => api.put(`/floor-cleaning/${encodeURIComponent(floorId)}`, data),
   getRoomCleaningFrequency: () => api.get('/room-cleaning/frequency'),
+  getMonthlyRoomCleaningStatus: (month: string) =>
+    api.get(`/room-cleaning/monthly-status?month=${encodeURIComponent(month)}`),
   getRoomCleaningHistory: (roomId: number) => api.get(`/room-cleaning/${roomId}/history`),
   updateRoomCleaningStatus: (roomId: number, data: { date: string; status: 'cleaned' | 'pending' }) =>
     api.put(`/room-cleaning/${roomId}`, data),

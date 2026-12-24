@@ -1377,6 +1377,7 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
           o.Id as occupancyId,
           t.Id as tenantId,
           t.Name as tenantName,
+          LTRIM(RTRIM(t.Phone)) as tenantPhone,
           rd.Number as roomNumber,
           ISNULL(o.RentFixed, rd.Rent) as rentFixed,
           CAST(latestPayment.rentReceivedOn AS NVARCHAR) as rentReceivedOn,
@@ -5309,6 +5310,39 @@ app.get('/api/room-cleaning', async (req: Request, res: Response) => {
   }
 });
 
+app.get('/api/room-cleaning/monthly-status', async (req: Request, res: Response) => {
+  const month = req.query.month;
+  if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+    return res.status(400).json({ error: 'A valid month in YYYY-MM format is required' });
+  }
+
+  try {
+    const pool = getPool();
+    const result = await pool.request()
+      .input('monthStart', sql.VarChar(7), month)
+      .query(`
+        SELECT
+          r.Id as roomId,
+          r.Number as roomNumber,
+          r.Beds as beds,
+          COUNT(CASE WHEN s.[Status] = 'cleaned' THEN 1 END) as cleaned,
+          COUNT(CASE WHEN s.[Status] = 'pending' THEN 1 END) as pending
+        FROM RoomDetail r
+        LEFT JOIN RoomCleaningStatus s
+          ON s.RoomId = r.Id
+          AND s.CleaningDate >= CONVERT(date, @monthStart + '-01')
+          AND s.CleaningDate < DATEADD(month, 1, CONVERT(date, @monthStart + '-01'))
+        GROUP BY r.Id, r.Number, r.Beds
+        ORDER BY TRY_CONVERT(int, r.Number), r.Number
+      `);
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Get monthly room cleaning status error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve monthly room cleaning status', details: errorMessage });
+  }
+});
+
 // Count recorded cleaned and pending statuses over the last 30 days
 app.get('/api/room-cleaning/frequency', async (_req: Request, res: Response) => {
   try {
@@ -5347,8 +5381,13 @@ app.get('/api/room-cleaning/frequency', async (_req: Request, res: Response) => 
       GROUP BY r.Id, r.Number
       ORDER BY TRY_CONVERT(int, r.Number), r.Number;
     `);
+    const totalRoomsResult = await pool.request().query(`
+      SELECT COUNT(*) as totalRooms
+      FROM RoomDetail
+    `);
     res.json({
       ...result.recordset[0],
+      totalRooms: totalRoomsResult.recordset[0]?.totalRooms ?? 0,
       cleanedRooms: cleanedRoomsResult.recordset,
       roomFrequencies: roomFrequenciesResult.recordset,
     });

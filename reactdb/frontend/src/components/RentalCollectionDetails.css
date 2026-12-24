@@ -452,6 +452,49 @@
   color: #5b21b6;
 }
 
+.rental-room-status-value {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: #334155;
+  text-align: right;
+}
+
+.rental-room-status-value strong {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #92400e;
+}
+
+.rental-room-balance-rent {
+  color: #92400e !important;
+  font-weight: 700;
+}
+
+.rental-room-status-value small {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.rental-room-status-value .rental-room-status-pending {
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.rental-room-status-value strong.rental-room-status-pending {
+  color: #dc2626;
+  font-size: 13px;
+}
+
+.rental-room-status-value .rental-room-status-actual-rent {
+  color: #92400e;
+  font-weight: 800;
+}
+
 .rental-room-status-rooms {
   display: flex;
   flex-wrap: wrap;
@@ -467,6 +510,71 @@
   color: #475569;
   font-size: 11px;
   font-weight: 600;
+}
+
+.rental-room-status-room-button {
+  position: relative;
+  padding: 3px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #475569;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rental-room-status-room-button:focus-visible {
+  outline: 2px solid #92400e;
+  outline-offset: 2px;
+}
+
+.rental-room-status-room-pending {
+  color: #dc2626;
+  font-weight: 800;
+}
+
+.rental-room-status-room-rent {
+  color: #92400e;
+  font-weight: 800;
+}
+
+.rental-room-status-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  z-index: 20;
+  width: max-content;
+  max-width: 220px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #1e293b;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rental-room-status-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #bfdbfe;
+  text-decoration: none;
+}
+
+.rental-room-status-phone:hover,
+.rental-room-status-phone:focus-visible {
+  color: #ffffff;
+  text-decoration: underline;
 }
 
 .rental-room-status-empty {
@@ -535,7 +643,7 @@
 }
 
 .rental-monthly-room-balance-table {
-  min-width: 1080px;
+  min-width: 1180px;
 }
 
 .rental-monthly-room-balance-table thead th {
@@ -589,7 +697,7 @@
   text-align: right;
 }
 
-.rental-monthly-room-balance-table td:nth-child(6) {
+.rental-monthly-room-balance-table td:nth-child(7) {
   text-align: center;
 }
 

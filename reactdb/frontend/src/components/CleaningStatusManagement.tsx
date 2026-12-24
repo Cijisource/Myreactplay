@@ -24,6 +24,7 @@ const FLOOR_NAMES: Record<FloorId, string> = {
 interface CleaningFrequency {
   cleaned: number;
   pending: number;
+  totalRooms: number;
   cleanedRooms: Array<{ roomId: number; roomNumber: string }>;
   roomFrequencies: Array<{ roomId: number; roomNumber: string; cleaned: number }>;
 }
@@ -45,6 +46,14 @@ interface RoomCleaningRecord {
   status: CleaningStatus;
   updatedAt: string | null;
   lastCleanedDate: string | null;
+}
+
+interface MonthlyRoomCleaningRecord {
+  roomId: number;
+  roomNumber: string;
+  beds: number;
+  cleaned: number;
+  pending: number;
 }
 
 const getDateOnlyValue = (date: Date): string => {
@@ -75,11 +84,28 @@ export default function CleaningStatusManagement(): JSX.Element {
   const [rooms, setRooms] = useState<RoomCleaningRecord[]>([]);
   const [floors, setFloors] = useState<FloorCleaningRecord[]>([]);
   const [cleaningFrequency, setCleaningFrequency] = useState<CleaningFrequency | null>(null);
+  const [monthlyRoomStatus, setMonthlyRoomStatus] = useState<MonthlyRoomCleaningRecord[]>([]);
+  const [monthlyStatusLoading, setMonthlyStatusLoading] = useState(false);
+  const [monthlyStatusError, setMonthlyStatusError] = useState<string | null>(null);
+  const [showMonthlyNotCleanedOnly, setShowMonthlyNotCleanedOnly] = useState(false);
+  const [showMonthlyCleanedOnly, setShowMonthlyCleanedOnly] = useState(false);
+  const [monthlyCategory, setMonthlyCategory] = useState<'all' | 'room' | 'shop'>('all');
   const [floorCleaningFrequency, setFloorCleaningFrequency] = useState<FloorCleaningFrequency[]>([]);
   const [selectedHistoryFloor, setSelectedHistoryFloor] = useState<FloorId | null>(null);
   const [floorCleaningHistory, setFloorCleaningHistory] = useState<CleaningHistoryRecord[]>([]);
   const [floorHistoryLoading, setFloorHistoryLoading] = useState(false);
   const [floorHistoryError, setFloorHistoryError] = useState<string | null>(null);
+  const [floorCalendarMonth, setFloorCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [floorCalendarDates, setFloorCalendarDates] = useState<Record<FloorId, string[]>>({
+    ground: [],
+    first: [],
+    second: [],
+    third: [],
+  });
+  const [floorCalendarLoading, setFloorCalendarLoading] = useState(false);
   const [selectedHistoryRoom, setSelectedHistoryRoom] = useState<{ roomId: number; roomNumber: string } | null>(null);
   const [cleaningHistory, setCleaningHistory] = useState<CleaningHistoryRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -145,6 +171,21 @@ export default function CleaningStatusManagement(): JSX.Element {
       }
     }
   }, []);
+
+  const loadMonthlyStatus = useCallback(async () => {
+    setMonthlyStatusLoading(true);
+    setMonthlyStatusError(null);
+    try {
+      const month = selectedDate.slice(0, 7);
+      const response = await apiService.getMonthlyRoomCleaningStatus(month);
+      setMonthlyRoomStatus(response.data);
+    } catch (err) {
+      setMonthlyStatusError(err instanceof Error ? err.message : 'Failed to load monthly cleaning status');
+      setMonthlyRoomStatus([]);
+    } finally {
+      setMonthlyStatusLoading(false);
+    }
+  }, [selectedDate]);
 
   const loadFloorStatuses = useCallback(async () => {
     const requestId = ++floorRequestId.current;
@@ -245,12 +286,49 @@ export default function CleaningStatusManagement(): JSX.Element {
   }, [activeView, loadCleaningFrequency]);
 
   useEffect(() => {
+    if (activeView !== 'status-graph') return;
+    setShowMonthlyNotCleanedOnly(false);
+    setShowMonthlyCleanedOnly(false);
+    setMonthlyCategory('all');
+    void loadMonthlyStatus();
+  }, [activeView, loadMonthlyStatus]);
+
+  useEffect(() => {
     if (activeView !== 'floor-status') return;
     void loadFloorStatuses();
     return () => {
       floorRequestId.current += 1;
     };
   }, [activeView, loadFloorStatuses]);
+
+  useEffect(() => {
+    if (activeView !== 'floor-status') return;
+
+    let cancelled = false;
+    setFloorCalendarLoading(true);
+    Promise.all(
+      (Object.keys(FLOOR_NAMES) as FloorId[]).map(async floorId => {
+        const response = await apiService.getFloorCleaningHistory(floorId);
+        return [floorId, response.data.map((record: CleaningHistoryRecord) => record.date)] as const;
+      })
+    )
+      .then(results => {
+        if (cancelled) return;
+        setFloorCalendarDates(Object.fromEntries(results) as Record<FloorId, string[]>);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFloorCalendarDates({ ground: [], first: [], second: [], third: [] });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFloorCalendarLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, floorSuccessMessage]);
 
   useEffect(() => {
     if (activeView === 'frequency-graph') return;
@@ -410,7 +488,8 @@ export default function CleaningStatusManagement(): JSX.Element {
           role="tab"
           aria-selected={activeView === 'daily-status'}
         >
-          Daily status
+          <span className="room-cleaning-tab-label">Daily status</span>
+          <span className="room-cleaning-tab-count" aria-label={`${rooms.length} rooms`}>{rooms.length}</span>
         </button>
         <button
           type="button"
@@ -419,7 +498,8 @@ export default function CleaningStatusManagement(): JSX.Element {
           role="tab"
           aria-selected={activeView === 'floor-status'}
         >
-          Floor status
+          <span className="room-cleaning-tab-label">Floor status</span>
+          <span className="room-cleaning-tab-count" aria-label={`${floors.length} floors`}>{floors.length}</span>
         </button>
         <button
           type="button"
@@ -428,7 +508,8 @@ export default function CleaningStatusManagement(): JSX.Element {
           role="tab"
           aria-selected={activeView === 'cleaned-age'}
         >
-          Cleaned age report
+          <span className="room-cleaning-tab-label">Cleaned age</span>
+          <span className="room-cleaning-tab-count" aria-label="Cleaning age report">A</span>
         </button>
         <button
           type="button"
@@ -437,7 +518,8 @@ export default function CleaningStatusManagement(): JSX.Element {
           role="tab"
           aria-selected={activeView === 'status-graph'}
         >
-          Status graph
+          <span className="room-cleaning-tab-label">Status graph</span>
+          <span className="room-cleaning-tab-count" aria-label={`${totals.cleaned} cleaned, ${totals.pending} pending`}>{totals.pending}</span>
         </button>
         <button
           type="button"
@@ -446,7 +528,8 @@ export default function CleaningStatusManagement(): JSX.Element {
           role="tab"
           aria-selected={activeView === 'frequency-graph'}
         >
-          Cleaning frequency
+          <span className="room-cleaning-tab-label">Cleaning frequency</span>
+          <span className="room-cleaning-tab-count" aria-label="30 day report">30d</span>
         </button>
       </div>
 
@@ -514,18 +597,34 @@ export default function CleaningStatusManagement(): JSX.Element {
         </>
       ) : (
         <div className="room-cleaning-report-toolbar">
+          {activeView === 'status-graph' && (
+            <label className="room-cleaning-date">
+              <span>Reporting month</span>
+              <input
+                type="month"
+                value={selectedDate.slice(0, 7)}
+                onChange={event => {
+                  if (event.target.value) setSelectedDate(`${event.target.value}-01`);
+                }}
+              />
+            </label>
+          )}
           <p>
             {activeView === 'cleaned-age'
               ? 'Rooms are ordered from longest ago cleaned to most recently cleaned.'
               : activeView === 'status-graph'
-                ? `Cleaning status for ${new Date(`${selectedDate}T00:00:00`).toLocaleDateString()}.`
+                ? `Monthly cleaning status for ${new Date(`${selectedDate.slice(0, 7)}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}.`
                 : 'Recorded cleaning statuses over the last 30 days.'}
           </p>
           <button
             className="room-cleaning-refresh"
             type="button"
-            onClick={() => void (activeView === 'frequency-graph' ? loadCleaningFrequency() : loadStatuses())}
-            disabled={loading || frequencyLoading || savingRoomId !== null}
+            onClick={() => void (activeView === 'frequency-graph'
+              ? loadCleaningFrequency()
+              : activeView === 'status-graph'
+                ? loadMonthlyStatus()
+                : loadStatuses())}
+            disabled={loading || frequencyLoading || monthlyStatusLoading || savingRoomId !== null}
           >
             Refresh
           </button>
@@ -550,96 +649,341 @@ export default function CleaningStatusManagement(): JSX.Element {
         ) : floors.length === 0 ? (
           <div className="room-cleaning-empty">No floor statuses found.</div>
         ) : (
-          <section className="room-cleaning-grid" aria-label="Floor cleaning status">
-            {floors.map(floor => (
-              <article className={`room-cleaning-card ${floor.status}`} key={floor.floorId}>
-                <div className="room-cleaning-card-details">
-                  <span className="room-cleaning-label">Floor</span>
-                  <h2>{FLOOR_NAMES[floor.floorId] || floor.floorName}</h2>
-                  <span className={`room-cleaning-badge ${floor.status}`}>
-                    {floor.status === 'cleaned' ? 'Cleaned' : 'Needs cleaning'}
-                  </span>
-                  <small>{floor.updatedAt ? formatUpdatedAt(floor.updatedAt) : 'Not updated'}</small>
-                </div>
-                <button
-                  type="button"
-                  className={`room-cleaning-action ${floor.status === 'cleaned' ? 'mark-pending' : ''}`}
-                  onClick={() => void updateFloorStatus(floor)}
-                  disabled={savingFloorId !== null}
-                >
-                  {savingFloorId === floor.floorId
-                    ? 'Saving...'
-                    : floor.status === 'cleaned'
-                      ? 'Mark needs cleaning'
-                      : 'Mark cleaned'}
-                </button>
-              </article>
-            ))}
-          </section>
+          <div className="room-cleaning-floor-layout">
+            <section className="room-cleaning-grid" aria-label="Floor cleaning status">
+              {floors.map(floor => (
+                <article className={`room-cleaning-card ${floor.status}`} key={floor.floorId}>
+                  <div className="room-cleaning-card-details">
+                    <span className="room-cleaning-label">Floor</span>
+                    <h2>{FLOOR_NAMES[floor.floorId] || floor.floorName}</h2>
+                    <span className={`room-cleaning-badge ${floor.status}`}>
+                      {floor.status === 'cleaned' ? 'Cleaned' : 'Needs cleaning'}
+                    </span>
+                    <small>{floor.updatedAt ? formatUpdatedAt(floor.updatedAt) : 'Not updated'}</small>
+                  </div>
+                  <button
+                    type="button"
+                    className={`room-cleaning-action ${floor.status === 'cleaned' ? 'mark-pending' : ''}`}
+                    onClick={() => void updateFloorStatus(floor)}
+                    disabled={savingFloorId !== null}
+                  >
+                    {savingFloorId === floor.floorId
+                      ? 'Saving...'
+                      : floor.status === 'cleaned'
+                        ? 'Mark needs cleaning'
+                        : 'Mark cleaned'}
+                  </button>
+                </article>
+              ))}
+            </section>
+
+            <section className="room-cleaning-calendar" aria-label="Floor cleaning calendar">
+              {(() => {
+                const year = floorCalendarMonth.getFullYear();
+                const month = floorCalendarMonth.getMonth();
+                const firstDay = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const weeks: Array<Array<number | null>> = Array.from({ length: 6 }, (_, weekIndex) =>
+                  Array.from({ length: 7 }, (_, weekdayIndex) => {
+                    const dayNumber = weekIndex * 7 + weekdayIndex - firstDay + 1;
+                    return dayNumber >= 1 && dayNumber <= daysInMonth ? dayNumber : null;
+                  })
+                );
+
+                const monthLabel = floorCalendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+                return (
+                  <>
+                    <header className="room-cleaning-calendar-header">
+                      <div>
+                        <span className="room-cleaning-calendar-eyebrow">Cleaning calendar</span>
+                        <h2>{monthLabel}</h2>
+                      </div>
+                      <div className="room-cleaning-calendar-nav" aria-label="Calendar month navigation">
+                        <button
+                          type="button"
+                          onClick={() => setFloorCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
+                          aria-label="Previous month"
+                        >
+                          &#8249;
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            setFloorCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                          }}
+                        >
+                          Today
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFloorCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
+                          aria-label="Next month"
+                        >
+                          &#8250;
+                        </button>
+                      </div>
+                    </header>
+                    {floorCalendarLoading ? (
+                      <div className="room-cleaning-calendar-loading">Loading cleaning history...</div>
+                    ) : (
+                      <>
+                        <div className="room-cleaning-calendar-weekdays" aria-hidden="true">
+                          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(label => <span key={label}>{label}</span>)}
+                        </div>
+                        <div className="room-cleaning-calendar-grid">
+                          {weeks.flat().map((day, index) => {
+                            if (day === null) return <div className="room-cleaning-calendar-day outside" key={`outside-${index}`} />;
+                            const dateValue = getDateOnlyValue(new Date(year, month, day));
+                            const cleanedFloors = (Object.keys(FLOOR_NAMES) as FloorId[])
+                              .filter(floorId => floorCalendarDates[floorId].includes(dateValue));
+                            const isToday = dateValue === getLocalDateInputValue();
+                            return (
+                              <button
+                                type="button"
+                                className={`room-cleaning-calendar-day ${cleanedFloors.length > 0 ? 'has-cleaning' : ''} ${isToday ? 'today' : ''}`}
+                                key={dateValue}
+                                onClick={() => setSelectedDate(dateValue)}
+                                aria-label={`${day} ${monthLabel}: ${
+                                  cleanedFloors.length > 0
+                                    ? `Cleaned floors: ${cleanedFloors.map(floorId => FLOOR_NAMES[floorId]).join(', ')}`
+                                    : 'No cleaned floors'
+                                }`}
+                                title={cleanedFloors.length > 0
+                                  ? cleanedFloors.map(floorId => FLOOR_NAMES[floorId]).join(', ')
+                                  : undefined}
+                              >
+                                <span className="room-cleaning-calendar-date">{day}</span>
+                                <span className="room-cleaning-calendar-floors">
+                                  {cleanedFloors.map(floorId => (
+                                    <span className={`room-cleaning-calendar-floor ${floorId}`} key={floorId}>
+                                      {FLOOR_NAMES[floorId].replace(' Floor', '')}
+                                    </span>
+                                  ))}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </>
+                );
+              })()}
+            </section>
+          </div>
         )
       ) : loading || (activeView === 'frequency-graph' && frequencyLoading) ? (
         <LoadingSpinner />
       ) : rooms.length === 0 && activeView !== 'frequency-graph' ? (
         <div className="room-cleaning-empty">No rooms found.</div>
       ) : activeView === 'cleaned-age' ? (
-        <div className="room-cleaning-report-scroll">
-          <table className="room-cleaning-report">
-            <thead>
-              <tr>
-                <th scope="col">Room</th>
-                <th scope="col">Last cleaned</th>
-                <th scope="col">Cleaned age</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cleanedAgeRooms.map(room => (
-                <tr key={room.roomId}>
-                  <th scope="row">{room.roomNumber}</th>
-                  <td>{formatLastCleanedDate(room.lastCleanedDate)}</td>
-                  <td className={room.daysSinceCleaned === null ? 'never-cleaned' : ''}>
-                    {formatCleanedAge(room.daysSinceCleaned)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        (() => {
+          const maxAge = cleanedAgeRooms.reduce(
+            (maximum, room) => Math.max(maximum, room.daysSinceCleaned ?? 30),
+            1
+          );
+          return (
+            <section className="room-cleaning-age-graph" aria-label="Colorful cleaned age graph">
+              <div className="room-cleaning-age-summary">
+                <div>
+                  <span>Oldest cleaning</span>
+                  <strong>{formatCleanedAge(cleanedAgeRooms[0]?.daysSinceCleaned ?? null)}</strong>
+                </div>
+                <div className="room-cleaning-age-legend" aria-label="Cleaned age color guide">
+                  <span><i className="fresh" />0-1 day</span>
+                  <span><i className="recent" />2-3 days</span>
+                  <span><i className="attention" />4-7 days</span>
+                  <span><i className="overdue" />Over 7 days</span>
+                </div>
+              </div>
+              <div className="room-cleaning-age-list">
+                {cleanedAgeRooms.map(room => {
+                  const age = room.daysSinceCleaned;
+                  const ageClass = age === null ? 'overdue'
+                    : age <= 1 ? 'fresh'
+                      : age <= 3 ? 'recent'
+                        : age <= 7 ? 'attention'
+                          : 'overdue';
+                  const width = age === null ? 100 : Math.max(8, ((age + 1) / (maxAge + 1)) * 100);
+                  return (
+                    <div className="room-cleaning-age-row" key={room.roomId}>
+                      <div className="room-cleaning-age-room">
+                        <span>Room</span>
+                        <strong>{room.roomNumber}</strong>
+                      </div>
+                      <div className="room-cleaning-age-track">
+                        <div className={`room-cleaning-age-bar ${ageClass}`} style={{ width: `${width}%` }} />
+                      </div>
+                      <div className="room-cleaning-age-meta">
+                        <strong className={ageClass}>{formatCleanedAge(age)}</strong>
+                        <span>{formatLastCleanedDate(room.lastCleanedDate)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()
       ) : activeView === 'status-graph' ? (
         <section className="room-cleaning-status-chart" aria-label="Cleaning status graph for all rooms">
-          <div className="room-cleaning-chart-summary" aria-label={`${totals.cleaned} cleaned, ${totals.pending} need cleaning`}>
-            <span className="room-cleaning-chart-legend">
-              <i className="cleaned" aria-hidden="true" />
-              Cleaned <strong>{totals.cleaned}</strong>
-            </span>
-            <span className="room-cleaning-chart-legend">
-              <i className="pending" aria-hidden="true" />
-              Needs cleaning <strong>{totals.pending}</strong>
-            </span>
-          </div>
-          <div className="room-cleaning-column-chart-scroll">
-            <div
-              className="room-cleaning-column-chart"
-              style={{
-                gridTemplateColumns: `repeat(${graphRooms.length}, minmax(2.75rem, 1fr))`,
-                minWidth: `${graphRooms.length * 48}px`,
-              }}
-            >
-              {graphRooms.map(room => (
-                <div
-                  className="room-cleaning-column-chart-column room-cleaning-status-column"
-                  key={room.roomId}
-                  role="img"
-                  aria-label={`Room ${room.roomNumber}: ${room.status === 'cleaned' ? 'cleaned' : 'needs cleaning'}. Last cleaned ${formatCleanedAge(room.daysSinceCleaned)}.`}
-                >
-                  <div className="room-cleaning-column-chart-plot">
-                    <div className={`room-cleaning-column-chart-bar ${room.status}`} />
+          {monthlyStatusError ? (
+            <div className="room-cleaning-message error" role="alert">{monthlyStatusError}</div>
+          ) : monthlyStatusLoading ? (
+            <LoadingSpinner />
+          ) : (() => {
+            const residentialRooms = monthlyRoomStatus.filter(room => room.beds > 0);
+            const totalRooms = residentialRooms.length;
+            const cleanedRooms = residentialRooms.filter(room => room.cleaned > 0).length;
+            const pendingRooms = Math.max(0, totalRooms - cleanedRooms);
+            const cleanedPercent = totalRooms === 0 ? 0 : (cleanedRooms / totalRooms) * 100;
+            const pendingPercent = totalRooms === 0 ? 0 : (pendingRooms / totalRooms) * 100;
+            const completionPercent = Math.round(cleanedPercent);
+            const categoryMonthlyRooms = monthlyCategory === 'shop'
+              ? monthlyRoomStatus.filter(room => room.beds === 0)
+              : monthlyCategory === 'room'
+                ? monthlyRoomStatus.filter(room => room.beds > 0)
+                : monthlyRoomStatus;
+            const shopCount = monthlyRoomStatus.filter(room => room.beds === 0).length;
+            const residentialCount = monthlyRoomStatus.filter(room => room.beds > 0).length;
+            const visibleMonthlyRooms = [...(showMonthlyNotCleanedOnly
+              ? categoryMonthlyRooms.filter(room => room.cleaned === 0)
+              : showMonthlyCleanedOnly
+                ? categoryMonthlyRooms.filter(room => room.cleaned > 0)
+                : categoryMonthlyRooms)].sort((a, b) =>
+              a.roomNumber.localeCompare(b.roomNumber, undefined, {
+                numeric: true,
+                sensitivity: 'base',
+              })
+            );
+            return (
+              <>
+                <div className="room-cleaning-status-overview">
+                  <div
+                    className="room-cleaning-donut"
+                    style={{ background: `conic-gradient(#16a34a 0 ${cleanedPercent}%, #f59e0b ${cleanedPercent}% 100%)` }}
+                    role="img"
+                    aria-label={`${completionPercent}% of residential rooms cleaned in the selected month`}
+                  >
+                    <div>
+                      <strong>{completionPercent}%</strong>
+                      <span>Monthly cleaned</span>
+                    </div>
                   </div>
-                  <span className="room-cleaning-column-chart-label">{room.roomNumber}</span>
-                  <span className="room-cleaning-column-chart-age">{formatCleanedAge(room.daysSinceCleaned)}</span>
+                  <div className="room-cleaning-status-metrics">
+                    <button
+                      type="button"
+                      className={`room-cleaning-status-metric cleaned room-cleaning-status-filter ${showMonthlyCleanedOnly ? 'active' : ''}`}
+                      onClick={() => {
+                        setShowMonthlyCleanedOnly(current => !current);
+                        setShowMonthlyNotCleanedOnly(false);
+                      }}
+                      aria-pressed={showMonthlyCleanedOnly}
+                      aria-label={`${showMonthlyCleanedOnly ? 'Show all rooms' : 'Filter cleaned rooms'} (${cleanedRooms} rooms)`}
+                    >
+                      <span>Cleaned rooms</span>
+                      <strong>{cleanedRooms} / {totalRooms}</strong>
+                      <small>{completionPercent}% of residential rooms</small>
+                    </button>
+                    <button
+                      type="button"
+                      className={`room-cleaning-status-metric pending room-cleaning-status-filter ${showMonthlyNotCleanedOnly ? 'active' : ''}`}
+                      onClick={() => {
+                        setShowMonthlyNotCleanedOnly(current => !current);
+                        setShowMonthlyCleanedOnly(false);
+                      }}
+                      aria-pressed={showMonthlyNotCleanedOnly}
+                      aria-label={`${showMonthlyNotCleanedOnly ? 'Show all rooms' : 'Filter not cleaned rooms'} (${pendingRooms} rooms)`}
+                    >
+                      <span>Rooms not cleaned</span>
+                      <strong>{pendingRooms}</strong>
+                      <small>{Math.round(pendingPercent)}% of residential rooms</small>
+                    </button>
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
+                {(showMonthlyCleanedOnly || showMonthlyNotCleanedOnly) && (
+                  <div className="room-cleaning-status-filter-bar">
+                    <span>
+                      Showing {visibleMonthlyRooms.length} room(s) {showMonthlyCleanedOnly ? 'cleaned' : 'not cleaned'} this month
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMonthlyCleanedOnly(false);
+                        setShowMonthlyNotCleanedOnly(false);
+                      }}
+                    >
+                      Show all rooms
+                    </button>
+                  </div>
+                )}
+                <div className="room-cleaning-category-filter" aria-label="Room category filter">
+                  <button
+                    type="button"
+                    className={monthlyCategory === 'all' ? 'active' : ''}
+                    onClick={() => setMonthlyCategory('all')}
+                    aria-pressed={monthlyCategory === 'all'}
+                  >
+                    All <span>{totalRooms}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={monthlyCategory === 'room' ? 'active' : ''}
+                    onClick={() => setMonthlyCategory('room')}
+                    aria-pressed={monthlyCategory === 'room'}
+                  >
+                    Rooms <span>{residentialCount}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={monthlyCategory === 'shop' ? 'active' : ''}
+                    onClick={() => setMonthlyCategory('shop')}
+                    aria-pressed={monthlyCategory === 'shop'}
+                  >
+                    Shops <span>{shopCount}</span>
+                  </button>
+                </div>
+                <div className="room-cleaning-status-room-header">
+                  <div>
+                    <span className="room-cleaning-status-room-eyebrow">Room-by-room performance</span>
+                    <h3>Monthly cleaning status</h3>
+                  </div>
+                  <div className="room-cleaning-status-legend" aria-label="Status graph legend">
+                    <span><i className="cleaned" />Cleaned</span>
+                    <span><i className="pending" />Pending</span>
+                  </div>
+                </div>
+                <div className="room-cleaning-status-room-list">
+                  {visibleMonthlyRooms.length === 0 ? (
+                    <div className="room-cleaning-empty">No rooms match this filter.</div>
+                  ) : visibleMonthlyRooms.map(room => {
+                    const roomTotal = room.cleaned + room.pending;
+                    const roomCleanedPercent = roomTotal === 0 ? 0 : (room.cleaned / roomTotal) * 100;
+                    return (
+                      <div
+                        className={`room-cleaning-status-room ${room.beds === 0 ? 'shop' : 'residential'}`}
+                        key={room.roomId}
+                        aria-label={`${room.beds === 0 ? 'Shop' : 'Room'} ${room.roomNumber}: ${room.cleaned} cleaned and ${room.pending} pending in the selected month`}
+                      >
+                        <div className="room-cleaning-status-room-name">
+                          <strong>{room.roomNumber}</strong>
+                          <span>{room.beds === 0 ? 'Shop' : 'Room'}</span>
+                        </div>
+                        <div className="room-cleaning-status-room-track">
+                          <div
+                            className="cleaned"
+                            style={{ width: `${roomCleanedPercent}%`, minWidth: room.cleaned > 0 ? '4px' : 0 }}
+                          />
+                        </div>
+                        <span>{room.cleaned} / {room.pending}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
         </section>
       ) : activeView === 'frequency-graph' && cleaningFrequency ? (
         <section className="room-cleaning-frequency-chart" aria-label="Cleaning status frequency over the last 30 days">
@@ -647,25 +991,47 @@ export default function CleaningStatusManagement(): JSX.Element {
             const total = cleaningFrequency.cleaned + cleaningFrequency.pending;
             const cleanedPercent = total === 0 ? 0 : (cleaningFrequency.cleaned / total) * 100;
             const pendingPercent = total === 0 ? 0 : (cleaningFrequency.pending / total) * 100;
+            const totalRooms = cleaningFrequency.totalRooms ?? cleaningFrequency.cleanedRooms.length;
+            const cleanedRoomCount = cleaningFrequency.cleanedRooms.length;
+            const roomCoveragePercent = totalRooms === 0 ? 0 : (cleanedRoomCount / totalRooms) * 100;
+            const notCleanedRoomCount = Math.max(0, totalRooms - cleanedRoomCount);
             return (
               <>
-                <p className="room-cleaning-frequency-total">
-                  {total} recorded status{total === 1 ? '' : 'es'} in the last 30 days
-                </p>
-                <div className="room-cleaning-frequency-bars">
-                  <div className="room-cleaning-frequency-row">
-                    <span>Cleaned</span>
-                    <div className="room-cleaning-frequency-track">
-                      <div className="cleaned" style={{ width: `${cleanedPercent}%` }} />
+                <div className="room-cleaning-frequency-overview">
+                  <div
+                    className="room-cleaning-frequency-donut"
+                    style={{ background: `conic-gradient(#16a34a 0 ${roomCoveragePercent}%, #e2e8f0 ${roomCoveragePercent}% 100%)` }}
+                    role="img"
+                    aria-label={`${cleanedRoomCount} of ${totalRooms} rooms cleaned at least once in the last 30 days`}
+                  >
+                    <div>
+                      <strong>{Math.round(roomCoveragePercent)}%</strong>
+                      <span>Room coverage</span>
                     </div>
-                    <strong>{cleaningFrequency.cleaned}</strong>
                   </div>
-                  <div className="room-cleaning-frequency-row">
-                    <span>Needs cleaning</span>
-                    <div className="room-cleaning-frequency-track">
+                  <div className="room-cleaning-frequency-kpis">
+                    <div className="room-cleaning-frequency-kpi cleaned">
+                      <span>Rooms cleaned</span>
+                      <strong>{cleanedRoomCount} / {totalRooms}</strong>
+                    </div>
+                    <div className="room-cleaning-frequency-kpi pending">
+                      <span>Rooms not cleaned</span>
+                      <strong>{notCleanedRoomCount}</strong>
+                    </div>
+                    <div className="room-cleaning-frequency-kpi total">
+                      <span>30-day cleanings</span>
+                      <strong>{cleaningFrequency.cleaned}</strong>
+                    </div>
+                  </div>
+                  <div className="room-cleaning-frequency-stacked">
+                    <div className="room-cleaning-frequency-stacked-bar" aria-label={`${cleaningFrequency.cleaned} cleaned, ${cleaningFrequency.pending} pending`}>
+                      <div className="cleaned" style={{ width: `${cleanedPercent}%` }} />
                       <div className="pending" style={{ width: `${pendingPercent}%` }} />
                     </div>
-                    <strong>{cleaningFrequency.pending}</strong>
+                    <div className="room-cleaning-frequency-stacked-labels">
+                      <span><i className="cleaned" />Cleaned {Math.round(cleanedPercent)}%</span>
+                      <span><i className="pending" />Needs cleaning {Math.round(pendingPercent)}%</span>
+                    </div>
                   </div>
                 </div>
                 <div className="room-cleaning-frequency-rooms">
