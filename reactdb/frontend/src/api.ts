@@ -33,11 +33,15 @@ export type BlynkReadingsRange =
   | '1h'
   | '2h'
   | '3h'
+  | '5h'
   | '6h'
   | '1d'
+  | '3d'
+  | '5d'
   | '1week'
   | '15days'
   | '1month'
+  | '3months'
   | '6months';
 
 export interface BlynkReadingPoint {
@@ -56,6 +60,8 @@ export interface IotTelemetryPoint {
   tankPercentage: number | null;
   availableLitres: number | null;
   refillStatus: string | null;
+  refillStartedAt?: string | null;
+  refillIdleAt?: string | null;
 }
 
 const ACCESS_TOKEN_KEY = 'authToken';
@@ -531,6 +537,11 @@ export const apiService = {
       latestReading: IotTelemetryPoint | null;
       readings: IotTelemetryPoint[];
     }>('/water-tank/iot-readings', { params: { range, deviceId } }),
+  getLatestIotTelemetry: (deviceId?: string) =>
+    api.get<{
+      devices: string[];
+      latestReading: IotTelemetryPoint | null;
+    }>('/water-tank/iot-readings', { params: { range: '1d', deviceId, latestOnly: true } }),
   // Chat APIs
   getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>
     api.get('/chat/messages', { params }),
