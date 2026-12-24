@@ -655,7 +655,12 @@ export const apiService = {
   getMonthlyRoomCleaningStatus: (month: string) =>
     api.get(`/room-cleaning/monthly-status?month=${encodeURIComponent(month)}`),
   getRoomCleaningHistory: (roomId: number) => api.get(`/room-cleaning/${roomId}/history`),
-  updateRoomCleaningStatus: (roomId: number, data: { date: string; status: 'cleaned' | 'pending' }) =>
+  updateRoomCleaningStatus: (roomId: number, data: {
+    date: string;
+    status: 'cleaned' | 'pending';
+    immediateCleaning?: boolean;
+    clearImmediateMonth?: string;
+  }) =>
     api.put(`/room-cleaning/${roomId}`, data),
   getOccupancyLinks: () => api.get('/occupancy/links'),  // Explicit room-tenant linking
   getVacantRooms: () => api.get('/rooms/vacant'),  // Get list of vacant rooms

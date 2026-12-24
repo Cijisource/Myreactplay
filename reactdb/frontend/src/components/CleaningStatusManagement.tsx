@@ -4,7 +4,7 @@ import LoadingSpinner from './LoadingSpinner';
 import './CleaningStatusManagement.css';
 
 type CleaningStatus = 'cleaned' | 'pending';
-type CleaningView = 'daily-status' | 'floor-status' | 'cleaned-age' | 'status-graph' | 'frequency-graph';
+type CleaningView = 'daily-status' | 'floor-status' | 'cleaned-age' | 'status-graph' | 'immediate-cleaning' | 'frequency-graph';
 type FloorId = 'ground' | 'first' | 'second' | 'third';
 
 interface FloorCleaningRecord {
@@ -44,6 +44,7 @@ interface RoomCleaningRecord {
   roomId: number;
   roomNumber: string;
   status: CleaningStatus;
+  immediateCleaning: boolean;
   updatedAt: string | null;
   lastCleanedDate: string | null;
 }
@@ -54,6 +55,9 @@ interface MonthlyRoomCleaningRecord {
   beds: number;
   cleaned: number;
   pending: number;
+  immediateCleanings: number;
+  firstImmediateDate: string | null;
+  lastImmediateDate: string | null;
 }
 
 const getDateOnlyValue = (date: Date): string => {
@@ -116,6 +120,7 @@ export default function CleaningStatusManagement(): JSX.Element {
   const [savingRoomId, setSavingRoomId] = useState<number | null>(null);
   const [savingFloorId, setSavingFloorId] = useState<FloorId | null>(null);
   const [showCleanedOnly, setShowCleanedOnly] = useState(false);
+  const [showImmediateOnly, setShowImmediateOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [frequencyError, setFrequencyError] = useState<string | null>(null);
   const [floorError, setFloorError] = useState<string | null>(null);
@@ -286,7 +291,7 @@ export default function CleaningStatusManagement(): JSX.Element {
   }, [activeView, loadCleaningFrequency]);
 
   useEffect(() => {
-    if (activeView !== 'status-graph') return;
+    if (activeView !== 'status-graph' && activeView !== 'immediate-cleaning') return;
     setShowMonthlyNotCleanedOnly(false);
     setShowMonthlyCleanedOnly(false);
     setMonthlyCategory('all');
@@ -347,16 +352,25 @@ export default function CleaningStatusManagement(): JSX.Element {
   const totals = useMemo(() => ({
     cleaned: rooms.filter(room => room.status === 'cleaned').length,
     pending: rooms.filter(room => room.status !== 'cleaned').length,
+    immediate: rooms.filter(room => room.immediateCleaning).length,
   }), [rooms]);
+
+  const monthlyImmediateRooms = useMemo(
+    () => monthlyRoomStatus.filter(room => room.immediateCleanings > 0).length,
+    [monthlyRoomStatus]
+  );
 
   const visibleRooms = useMemo(() => {
     const sortedRooms = [...rooms].sort((a, b) =>
       a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true, sensitivity: 'base' })
     );
+    if (showImmediateOnly) {
+      return sortedRooms.filter(room => room.immediateCleaning);
+    }
     return showCleanedOnly
       ? sortedRooms.filter(room => room.status === 'cleaned')
       : sortedRooms;
-  }, [rooms, showCleanedOnly]);
+  }, [rooms, showCleanedOnly, showImmediateOnly]);
 
   const graphRooms = useMemo(() => {
     const asOfDate = getLocalDateInputValue();
@@ -404,6 +418,7 @@ export default function CleaningStatusManagement(): JSX.Element {
           ? {
               ...currentRoom,
               status: response.data.status,
+              immediateCleaning: response.data.immediateCleaning,
               updatedAt: response.data.updatedAt,
               lastCleanedDate: response.data.lastCleanedDate,
             }
@@ -412,6 +427,71 @@ export default function CleaningStatusManagement(): JSX.Element {
       setSuccessMessage(`Room ${room.roomNumber} marked ${nextStatus === 'cleaned' ? 'cleaned' : 'as needing cleaning'}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update cleaning status');
+    } finally {
+      setSavingRoomId(null);
+    }
+  };
+
+  const toggleImmediateCleaning = async (room: RoomCleaningRecord) => {
+    const nextImmediateCleaning = !room.immediateCleaning;
+    setSavingRoomId(room.roomId);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      const response = await apiService.updateRoomCleaningStatus(room.roomId, {
+        date: selectedDate,
+        status: nextImmediateCleaning ? 'pending' : room.status,
+        immediateCleaning: nextImmediateCleaning,
+      });
+      setRooms(currentRooms => currentRooms.map(currentRoom =>
+        currentRoom.roomId === room.roomId
+          ? {
+              ...currentRoom,
+              status: response.data.status,
+              immediateCleaning: response.data.immediateCleaning,
+              updatedAt: response.data.updatedAt,
+              lastCleanedDate: response.data.lastCleanedDate,
+            }
+          : currentRoom
+      ));
+      setSuccessMessage(`Room ${room.roomNumber} ${nextImmediateCleaning ? 'added to' : 'removed from'} immediate cleaning.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update immediate cleaning');
+    } finally {
+      setSavingRoomId(null);
+    }
+  };
+
+  const markMonthlyImmediateCleaned = async (room: MonthlyRoomCleaningRecord) => {
+    if (!room.lastImmediateDate) return;
+
+    setSavingRoomId(room.roomId);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      await apiService.updateRoomCleaningStatus(room.roomId, {
+        date: room.lastImmediateDate,
+        status: 'cleaned',
+        immediateCleaning: false,
+        clearImmediateMonth: selectedDate.slice(0, 7),
+      });
+      setSuccessMessage(`Room ${room.roomNumber} marked cleaned.`);
+      setMonthlyRoomStatus(currentRooms => currentRooms.map(currentRoom =>
+        currentRoom.roomId === room.roomId
+          ? {
+              ...currentRoom,
+              cleaned: currentRoom.cleaned + currentRoom.immediateCleanings,
+              immediateCleanings: 0,
+              firstImmediateDate: null,
+              lastImmediateDate: null,
+            }
+          : currentRoom
+      ));
+      await loadMonthlyStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to mark room cleaned');
     } finally {
       setSavingRoomId(null);
     }
@@ -523,6 +603,16 @@ export default function CleaningStatusManagement(): JSX.Element {
         </button>
         <button
           type="button"
+          className={`room-cleaning-tab ${activeView === 'immediate-cleaning' ? 'active' : ''}`}
+          onClick={() => setActiveView('immediate-cleaning')}
+          role="tab"
+          aria-selected={activeView === 'immediate-cleaning'}
+        >
+          <span className="room-cleaning-tab-label">Immediate cleaning</span>
+          <span className="room-cleaning-tab-count" aria-label={`${monthlyImmediateRooms} monthly immediate cleaning rooms`}>{monthlyImmediateRooms}</span>
+        </button>
+        <button
+          type="button"
           className={`room-cleaning-tab ${activeView === 'frequency-graph' ? 'active' : ''}`}
           onClick={() => setActiveView('frequency-graph')}
           role="tab"
@@ -573,12 +663,28 @@ export default function CleaningStatusManagement(): JSX.Element {
               <button
                 className={`room-cleaning-summary-card cleaned room-cleaning-filter ${showCleanedOnly ? 'active' : ''}`}
                 type="button"
-                onClick={() => setShowCleanedOnly(current => !current)}
+                onClick={() => {
+                  setShowCleanedOnly(current => !current);
+                  setShowImmediateOnly(false);
+                }}
                 aria-pressed={showCleanedOnly}
                 aria-label={`${showCleanedOnly ? 'Show all rooms' : 'Filter to cleaned rooms'} (${totals.cleaned} cleaned)`}
               >
                 <span>Cleaned</span>
                 <strong>{totals.cleaned}</strong>
+              </button>
+              <button
+                className={`room-cleaning-summary-card pending room-cleaning-filter ${showImmediateOnly ? 'active' : ''}`}
+                type="button"
+                onClick={() => {
+                  setShowImmediateOnly(current => !current);
+                  setShowCleanedOnly(false);
+                }}
+                aria-pressed={showImmediateOnly}
+                aria-label={`${showImmediateOnly ? 'Show all rooms' : 'Filter to immediate cleaning rooms'} (${totals.immediate} immediate)`}
+              >
+                <span>Immediate cleaning</span>
+                <strong>{totals.immediate}</strong>
               </button>
               <div className="room-cleaning-summary-card pending">
                 <span>Needs cleaning</span>
@@ -597,7 +703,7 @@ export default function CleaningStatusManagement(): JSX.Element {
         </>
       ) : (
         <div className="room-cleaning-report-toolbar">
-          {activeView === 'status-graph' && (
+          {(activeView === 'status-graph' || activeView === 'immediate-cleaning') && (
             <label className="room-cleaning-date">
               <span>Reporting month</span>
               <input
@@ -614,14 +720,16 @@ export default function CleaningStatusManagement(): JSX.Element {
               ? 'Rooms are ordered from longest ago cleaned to most recently cleaned.'
               : activeView === 'status-graph'
                 ? `Monthly cleaning status for ${new Date(`${selectedDate.slice(0, 7)}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}.`
-                : 'Recorded cleaning statuses over the last 30 days.'}
+                : activeView === 'immediate-cleaning'
+                  ? `Rooms requiring immediate cleaning in ${new Date(`${selectedDate.slice(0, 7)}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}.`
+                  : 'Recorded cleaning statuses over the last 30 days.'}
           </p>
           <button
             className="room-cleaning-refresh"
             type="button"
             onClick={() => void (activeView === 'frequency-graph'
               ? loadCleaningFrequency()
-              : activeView === 'status-graph'
+              : activeView === 'status-graph' || activeView === 'immediate-cleaning'
                 ? loadMonthlyStatus()
                 : loadStatuses())}
             disabled={loading || frequencyLoading || monthlyStatusLoading || savingRoomId !== null}
@@ -826,6 +934,65 @@ export default function CleaningStatusManagement(): JSX.Element {
             </section>
           );
         })()
+      ) : activeView === 'immediate-cleaning' ? (
+        <section className="room-cleaning-immediate-report" aria-label="Monthly immediate cleaning report">
+          {monthlyStatusError ? (
+            <div className="room-cleaning-message error" role="alert">{monthlyStatusError}</div>
+          ) : monthlyStatusLoading ? (
+            <LoadingSpinner />
+          ) : (() => {
+            const immediateRooms = monthlyRoomStatus
+              .filter(room => room.immediateCleanings > 0)
+              .sort((a, b) =>
+                b.immediateCleanings - a.immediateCleanings ||
+                a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true, sensitivity: 'base' })
+              );
+            return (
+              <>
+                <div className="room-cleaning-immediate-summary">
+                  <div>
+                    <span>Rooms requiring immediate cleaning</span>
+                    <strong>{immediateRooms.length}</strong>
+                  </div>
+                  <div>
+                    <span>Immediate requests</span>
+                    <strong>{immediateRooms.reduce((total, room) => total + room.immediateCleanings, 0)}</strong>
+                  </div>
+                </div>
+                {immediateRooms.length === 0 ? (
+                  <div className="room-cleaning-empty">No rooms required immediate cleaning this month.</div>
+                ) : (
+                  <div className="room-cleaning-immediate-list">
+                    {immediateRooms.map(room => (
+                      <article className="room-cleaning-immediate-room" key={room.roomId}>
+                        <div className="room-cleaning-immediate-room-name">
+                          <span>{room.beds === 0 ? 'Shop' : 'Room'}</span>
+                          <strong>{room.roomNumber}</strong>
+                        </div>
+                        <div className="room-cleaning-immediate-room-count">
+                          <strong>{room.immediateCleanings}</strong>
+                          <span>{room.immediateCleanings === 1 ? 'request' : 'requests'}</span>
+                        </div>
+                        <div className="room-cleaning-immediate-room-dates">
+                          <span>First: {room.firstImmediateDate ? new Date(`${room.firstImmediateDate}T00:00:00`).toLocaleDateString() : '-'}</span>
+                          <span>Latest: {room.lastImmediateDate ? new Date(`${room.lastImmediateDate}T00:00:00`).toLocaleDateString() : '-'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="room-cleaning-immediate-cleaned-action"
+                          onClick={() => void markMonthlyImmediateCleaned(room)}
+                          disabled={savingRoomId !== null || !room.lastImmediateDate}
+                        >
+                          {savingRoomId === room.roomId ? 'Saving...' : 'Mark as cleaned'}
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </section>
       ) : activeView === 'status-graph' ? (
         <section className="room-cleaning-status-chart" aria-label="Cleaning status graph for all rooms">
           {monthlyStatusError ? (
@@ -1169,6 +1336,9 @@ export default function CleaningStatusManagement(): JSX.Element {
               <div className="room-cleaning-card-details">
                 <span className="room-cleaning-label">Room</span>
                 <h2>{room.roomNumber}</h2>
+                {room.immediateCleaning && (
+                  <span className="room-cleaning-badge immediate">Immediate cleaning</span>
+                )}
                 {room.status === 'cleaned' ? (
                   <button
                     type="button"
@@ -1184,18 +1354,33 @@ export default function CleaningStatusManagement(): JSX.Element {
                 <small>Last cleaned: {formatLastCleanedDate(room.lastCleanedDate)}</small>
                 <small>{formatUpdatedAt(room.updatedAt)}</small>
               </div>
-              <button
-                type="button"
-                className={`room-cleaning-action ${room.status === 'cleaned' ? 'mark-pending' : 'mark-cleaned'}`}
-                onClick={() => void updateStatus(room)}
-                disabled={savingRoomId !== null}
-              >
-                {savingRoomId === room.roomId
-                  ? 'Saving...'
-                  : room.status === 'cleaned'
-                    ? 'Mark needs cleaning'
-                    : 'Mark cleaned'}
-              </button>
+              <div className="room-cleaning-card-actions">
+                <button
+                  type="button"
+                  className={`room-cleaning-immediate-action ${room.immediateCleaning ? 'active' : ''}`}
+                  onClick={() => void toggleImmediateCleaning(room)}
+                  disabled={savingRoomId !== null}
+                  aria-pressed={room.immediateCleaning}
+                >
+                  {savingRoomId === room.roomId
+                    ? 'Saving...'
+                    : room.immediateCleaning
+                      ? 'Remove immediate'
+                      : 'Add immediate'}
+                </button>
+                <button
+                  type="button"
+                  className={`room-cleaning-action ${room.status === 'cleaned' ? 'mark-pending' : 'mark-cleaned'}`}
+                  onClick={() => void updateStatus(room)}
+                  disabled={savingRoomId !== null}
+                >
+                  {savingRoomId === room.roomId
+                    ? 'Saving...'
+                    : room.status === 'cleaned'
+                      ? 'Mark needs cleaning'
+                      : 'Mark cleaned'}
+                </button>
+              </div>
             </article>
           ))}
         </section>

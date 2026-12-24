@@ -5489,6 +5489,7 @@ app.get('/api/room-cleaning', async (req: Request, res: Response) => {
           r.Id as roomId,
           r.Number as roomNumber,
           ISNULL(s.Status, 'pending') as status,
+          CAST(ISNULL(s.ImmediateCleaning, 0) AS bit) as immediateCleaning,
           s.UpdatedAt as updatedAt,
           CONVERT(char(10), lastCleaned.CleaningDate, 23) as lastCleanedDate
         FROM RoomDetail r
@@ -5527,7 +5528,10 @@ app.get('/api/room-cleaning/monthly-status', async (req: Request, res: Response)
           r.Number as roomNumber,
           r.Beds as beds,
           COUNT(CASE WHEN s.[Status] = 'cleaned' THEN 1 END) as cleaned,
-          COUNT(CASE WHEN s.[Status] = 'pending' THEN 1 END) as pending
+          COUNT(CASE WHEN s.[Status] = 'pending' THEN 1 END) as pending,
+          COUNT(CASE WHEN s.ImmediateCleaning = 1 THEN 1 END) as immediateCleanings,
+          CONVERT(char(10), MIN(CASE WHEN s.ImmediateCleaning = 1 THEN s.CleaningDate END), 23) as firstImmediateDate,
+          CONVERT(char(10), MAX(CASE WHEN s.ImmediateCleaning = 1 THEN s.CleaningDate END), 23) as lastImmediateDate
         FROM RoomDetail r
         LEFT JOIN RoomCleaningStatus s
           ON s.RoomId = r.Id
@@ -5628,7 +5632,12 @@ app.get('/api/room-cleaning/:roomId/history', async (req: Request, res: Response
 // Record a room's cleaning status for a selected date
 app.put('/api/room-cleaning/:roomId', async (req: Request, res: Response) => {
   const roomId = Number(req.params.roomId);
-  const { date, status } = req.body as { date?: unknown; status?: unknown };
+  const { date, status, immediateCleaning, clearImmediateMonth } = req.body as {
+    date?: unknown;
+    status?: unknown;
+    immediateCleaning?: unknown;
+    clearImmediateMonth?: unknown;
+  };
 
   if (!Number.isInteger(roomId) || roomId <= 0) {
     return res.status(400).json({ error: 'A valid room ID is required' });
@@ -5639,6 +5648,13 @@ app.put('/api/room-cleaning/:roomId', async (req: Request, res: Response) => {
   if (status !== 'cleaned' && status !== 'pending') {
     return res.status(400).json({ error: 'Status must be cleaned or pending' });
   }
+  if (immediateCleaning !== undefined && typeof immediateCleaning !== 'boolean') {
+    return res.status(400).json({ error: 'Immediate cleaning must be true or false' });
+  }
+  if (clearImmediateMonth !== undefined &&
+    (typeof clearImmediateMonth !== 'string' || !/^\d{4}-\d{2}$/.test(clearImmediateMonth))) {
+    return res.status(400).json({ error: 'A valid month in YYYY-MM format is required' });
+  }
 
   try {
     const pool = getPool();
@@ -5646,6 +5662,8 @@ app.put('/api/room-cleaning/:roomId', async (req: Request, res: Response) => {
       .input('roomId', sql.Int, roomId)
       .input('cleaningDate', sql.Date, date)
       .input('status', sql.VarChar(20), status)
+      .input('immediateCleaning', sql.Bit, immediateCleaning === undefined ? null : immediateCleaning)
+      .input('clearImmediateMonth', sql.VarChar(7), typeof clearImmediateMonth === 'string' ? clearImmediateMonth : null)
       .query(`
         IF NOT EXISTS (SELECT 1 FROM RoomDetail WHERE Id = @roomId)
         BEGIN
@@ -5653,20 +5671,38 @@ app.put('/api/room-cleaning/:roomId', async (req: Request, res: Response) => {
         END
         ELSE
         BEGIN
+          IF @clearImmediateMonth IS NOT NULL
+          BEGIN
+            UPDATE RoomCleaningStatus
+            SET [Status] = 'cleaned',
+                ImmediateCleaning = 0,
+                UpdatedAt = GETDATE()
+            WHERE RoomId = @roomId
+              AND CleaningDate >= CONVERT(date, @clearImmediateMonth + '-01')
+              AND CleaningDate < DATEADD(month, 1, CONVERT(date, @clearImmediateMonth + '-01'));
+          END;
+
           MERGE RoomCleaningStatus WITH (HOLDLOCK) AS target
           USING (SELECT @roomId AS RoomId, @cleaningDate AS CleaningDate) AS source
             ON target.RoomId = source.RoomId AND target.CleaningDate = source.CleaningDate
           WHEN MATCHED THEN
-            UPDATE SET [Status] = @status, UpdatedAt = GETDATE()
+            UPDATE SET
+              [Status] = @status,
+              ImmediateCleaning = CASE
+                WHEN @immediateCleaning IS NULL THEN CASE WHEN @status = 'cleaned' THEN 0 ELSE ImmediateCleaning END
+                ELSE @immediateCleaning
+              END,
+              UpdatedAt = GETDATE()
           WHEN NOT MATCHED THEN
-            INSERT (RoomId, CleaningDate, [Status], UpdatedAt)
-            VALUES (@roomId, @cleaningDate, @status, GETDATE());
+            INSERT (RoomId, CleaningDate, [Status], ImmediateCleaning, UpdatedAt)
+            VALUES (@roomId, @cleaningDate, @status, ISNULL(@immediateCleaning, 0), GETDATE());
 
           SELECT
             CAST(1 AS bit) as roomExists,
             @roomId as roomId,
             CONVERT(char(10), @cleaningDate, 23) as date,
             @status as status,
+            CAST(ImmediateCleaning AS bit) as immediateCleaning,
             UpdatedAt as updatedAt,
             CONVERT(char(10), (
               SELECT MAX(CleaningDate)
