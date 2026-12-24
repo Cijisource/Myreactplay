@@ -685,3 +685,369 @@
     grid-template-columns: 1fr;
   }
 }
+
+.iot-monitor-view {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 22px 0;
+  padding: clamp(16px, 2vw, 24px);
+  border-radius: 20px;
+  background: #f1f6fc;
+  color: #102b4f;
+}
+
+.iot-dashboard-header,
+.iot-dashboard-title,
+.iot-device-select-row,
+.iot-device-status {
+  display: flex;
+  align-items: center;
+}
+
+.iot-dashboard-header {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.iot-dashboard-title {
+  gap: 10px;
+}
+
+.iot-dashboard-title > span {
+  font-size: 30px;
+}
+
+.iot-dashboard-title h2 {
+  margin: 0;
+  color: #102b4f;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(23px, 2.5vw, 30px);
+}
+
+.iot-dashboard-header p {
+  margin: 4px 0 0 40px;
+  color: #647995;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+}
+
+.iot-device-status {
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #53647b;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.iot-device-status > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.iot-device-status.is-live {
+  background: #d7f7e9;
+  color: #047857;
+}
+
+.iot-device-status.is-live > span {
+  background: #059669;
+}
+
+.iot-device-select-row {
+  justify-content: space-between;
+  gap: 16px;
+  margin: 26px 0 18px;
+  color: #647995;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+}
+
+.iot-device-select-row select {
+  width: min(320px, 100%);
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid #cbd8e8;
+  border-radius: 12px;
+  background: #fff;
+  color: #102b4f;
+  font: inherit;
+  font-size: 18px;
+}
+
+.iot-device-select-row select:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.25);
+  outline-offset: 2px;
+}
+
+.iot-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.iot-tank-card,
+.iot-stat-card {
+  box-sizing: border-box;
+  border: 1px solid #dce6f2;
+  border-radius: 21px;
+  background: #fff;
+}
+
+.iot-tank-card {
+  display: flex;
+  min-height: 520px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 24px 18px;
+}
+
+.iot-tank-card h3 {
+  margin: 0 0 26px;
+  color: #102b4f;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 22px;
+  text-align: center;
+}
+
+.iot-tank-vessel {
+  position: relative;
+  display: flex;
+  width: min(210px, 54vw);
+  height: 300px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 7px solid #7890aa;
+  border-radius: 25px 25px 36px 36px;
+  background: #e8f4ff;
+}
+
+.iot-tank-vessel > span {
+  z-index: 1;
+  color: #102b4f;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 42px;
+  font-weight: 800;
+  text-shadow: 0 2px 3px rgba(255, 255, 255, 0.8);
+}
+
+.iot-tank-water {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(180deg, #31b6df 0%, #0879ce 100%);
+  transition: height 280ms ease;
+}
+
+.iot-tank-water::before {
+  position: absolute;
+  top: -10px;
+  right: -3%;
+  left: -3%;
+  height: 20px;
+  border-radius: 50%;
+  background: #76ddf2;
+  content: '';
+}
+
+.iot-level-badge {
+  margin-top: 22px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #d8f7e9;
+  color: #07805b;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.iot-level-badge.is-warning {
+  background: #fff3d6;
+  color: #a16207;
+}
+
+.iot-tank-card > p {
+  margin: 16px 0 0;
+  color: #647995;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+}
+
+.iot-primary-metrics {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.iot-stat-card {
+  display: flex;
+  min-width: 0;
+  min-height: 150px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 9px;
+  padding: 21px;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.iot-stat-card > span {
+  color: #647995;
+  font-size: 15px;
+}
+
+.iot-stat-card > strong {
+  color: #102b4f;
+  font-size: clamp(23px, 2.4vw, 32px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.iot-stat-card > small {
+  color: #647995;
+  font-size: 14px;
+}
+
+.iot-stat-card > strong.iot-refill-value {
+  color: #07805b;
+  text-transform: capitalize;
+}
+
+.iot-secondary-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.iot-secondary-metrics .iot-stat-card {
+  min-height: 165px;
+}
+
+.iot-wifi-card {
+  align-items: center;
+  overflow: visible;
+  padding: 8px;
+}
+
+.iot-wifi-card .professional-speedometer {
+  width: 150px;
+  height: 150px;
+}
+
+.iot-wifi-empty {
+  display: flex;
+  min-height: 145px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.iot-wifi-empty > span,
+.iot-wifi-empty > small {
+  color: #647995;
+}
+
+.iot-wifi-empty > strong {
+  color: #102b4f;
+  font-size: 30px;
+}
+
+.iot-history-panel {
+  box-sizing: border-box;
+  margin-top: 20px;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid #dce6f2;
+  border-radius: 21px;
+  background: #fff;
+}
+
+.iot-history-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.iot-history-heading h3 {
+  margin: 0;
+  color: #1f3f72;
+  font-size: 20px;
+}
+
+.iot-history-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 800px) {
+  .iot-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .iot-tank-card {
+    min-height: 470px;
+  }
+
+  .iot-primary-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 1fr;
+  }
+
+  .iot-primary-metrics .iot-stat-card {
+    min-height: 160px;
+    padding: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .iot-monitor-view {
+    padding: 14px 10px;
+  }
+
+  .iot-dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .iot-device-select-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .iot-device-select-row select {
+    width: 100%;
+  }
+
+  .iot-primary-metrics,
+  .iot-secondary-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .iot-primary-metrics .iot-stat-card,
+  .iot-secondary-metrics .iot-stat-card {
+    min-height: 130px;
+  }
+
+  .iot-history-heading,
+  .iot-history-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .iot-history-controls .graph-refresh-btn {
+    width: 100%;
+  }
+}

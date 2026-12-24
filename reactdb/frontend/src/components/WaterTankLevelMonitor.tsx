@@ -1,6 +1,11 @@
-import { useEffect, useState, type PointerEvent, type WheelEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import LoadingSpinner from './LoadingSpinner';
-import { apiService, type BlynkReadingPoint, type BlynkReadingsRange } from '../api';
+import {
+  apiService,
+  type BlynkReadingPoint,
+  type BlynkReadingsRange,
+  type IotTelemetryPoint,
+} from '../api';
 import './WaterTankLevelMonitor.css';
 import './WaterTankMain.css';
 
@@ -35,6 +40,29 @@ const BLYNK_HISTORY_RANGES: { value: BlynkReadingsRange; label: string }[] = [
 
 type TankLevelSelection = 'both' | 'mainTank' | 'sintex';
 type TankLevelMetric = 'percentage' | 'feet';
+type IotTelemetryMetric = 'waterLevel' | 'tankPercentage' | 'availableLitres' | 'wifiSignal' | 'uptime';
+
+const IOT_TELEMETRY_METRICS: { value: IotTelemetryMetric; label: string; unit: string }[] = [
+  { value: 'waterLevel', label: 'Water Level', unit: 'cm' },
+  { value: 'tankPercentage', label: 'Tank Level', unit: '%' },
+  { value: 'availableLitres', label: 'Available Water', unit: 'L' },
+  { value: 'wifiSignal', label: 'Wi-Fi Signal', unit: '' },
+  { value: 'uptime', label: 'Uptime', unit: 'h' },
+];
+
+const IOT_TANK_FULL_HEIGHT_CM = 200;
+
+const formatTelemetryUptime = (uptimeMs: number | null | undefined): string => {
+  if (uptimeMs === null || uptimeMs === undefined) {
+    return '—';
+  }
+
+  const totalSeconds = Math.max(0, Math.floor(uptimeMs / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${hours}h ${minutes}m ${seconds}s`;
+};
 
 const formatHistoryTime = (timestamp: string, range: BlynkReadingsRange): string => {
   const date = new Date(timestamp);
@@ -564,6 +592,214 @@ function TankLevelHistoryChart({
   );
 }
 
+function IotTelemetryHistoryChart({
+  readings,
+  range,
+  deviceId,
+  metric,
+}: {
+  readings: IotTelemetryPoint[];
+  range: BlynkReadingsRange;
+  deviceId: string;
+  metric: IotTelemetryMetric;
+}) {
+  const matchingReadings = readings
+    .filter((reading) => deviceId === 'all' || reading.deviceId === deviceId)
+    .map((reading) => {
+      const rawValue = metric === 'uptime'
+        ? reading.uptimeMs === null ? null : reading.uptimeMs / 3_600_000
+        : reading[metric];
+      return {
+        timestamp: new Date(reading.timestamp).getTime(),
+        deviceId: reading.deviceId,
+        value: rawValue === null ? null : Number(rawValue),
+      };
+    })
+    .filter((point): point is { timestamp: number; deviceId: string; value: number } =>
+      Number.isFinite(point.timestamp) && point.value !== null && Number.isFinite(point.value)
+    )
+    .sort((first, second) => first.timestamp - second.timestamp);
+
+  if (matchingReadings.length === 0) {
+    return <p className="blynk-level-empty">No IoT telemetry readings in this time range.</p>;
+  }
+
+  const metricConfig = IOT_TELEMETRY_METRICS.find((item) => item.value === metric)!;
+  const chart = { width: 1000, height: 440, left: 68, right: 980, top: 34, bottom: 346 };
+  const highestValue = Math.max(0, ...matchingReadings.map((point) => point.value));
+  const chartMaxValue = metric === 'tankPercentage'
+    ? 100
+    : highestValue > 0 ? highestValue * 1.1 : 1;
+  const minTime = matchingReadings[0].timestamp;
+  const maxTime = matchingReadings[matchingReadings.length - 1].timestamp;
+  const x = (timestamp: number) =>
+    chart.left + (maxTime === minTime ? 0.5 : (timestamp - minTime) / (maxTime - minTime)) * (chart.right - chart.left);
+  const y = (value: number) => chart.bottom - (value / chartMaxValue) * (chart.bottom - chart.top);
+  const deviceColors = ['#2563eb', '#f97316', '#16a34a', '#7c3aed', '#0891b2'];
+  const deviceIds = Array.from(new Set(matchingReadings.map((point) => point.deviceId)));
+  const timeTicks = Array.from({ length: 7 }, (_, index) => {
+    const timestamp = new Date(minTime + (maxTime - minTime) * (index / 6));
+    return {
+      x: chart.left + (chart.right - chart.left) * (index / 6),
+      label: formatHistoryTime(timestamp.toISOString(), range),
+    };
+  });
+
+  return (
+    <div className="blynk-level-chart-wrap">
+      <div className="blynk-level-legend" aria-label="Telemetry devices">
+        {deviceIds.map((id) => {
+          const color = deviceColors[deviceIds.indexOf(id) % deviceColors.length];
+          return (
+            <span className="blynk-level-legend-item" key={id}>
+              <span style={{ backgroundColor: color }} />
+              {id}
+            </span>
+          );
+        })}
+      </div>
+      <svg
+        className="blynk-history-chart blynk-level-chart"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        role="img"
+        aria-label={`${metricConfig.label} telemetry history${metricConfig.unit ? ` in ${metricConfig.unit}` : ''}`}
+      >
+        {Array.from({ length: 5 }, (_, index) => {
+          const value = (chartMaxValue * index) / 4;
+          const lineY = y(value);
+          return (
+            <g key={index}>
+              <line x1={chart.left} y1={lineY} x2={chart.right} y2={lineY} className="blynk-history-gridline" />
+              <text x={chart.left - 12} y={lineY + 4} textAnchor="end" className="blynk-history-axis-label">
+                {value.toLocaleString([], { maximumFractionDigits: 1 })}
+              </text>
+            </g>
+          );
+        })}
+        {timeTicks.map((tick, index) => (
+          <g key={`${tick.x}-${index}`}>
+            <line x1={tick.x} y1={chart.top} x2={tick.x} y2={chart.bottom} className="blynk-history-x-gridline" />
+            <text x={tick.x} y={chart.bottom + 25} textAnchor="middle" className="blynk-history-axis-label">
+              {tick.label}
+            </text>
+          </g>
+        ))}
+        {deviceIds.map((id) => {
+          const points = matchingReadings.filter((point) => point.deviceId === id);
+          const path = points
+            .map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(point.timestamp).toFixed(2)} ${y(point.value).toFixed(2)}`)
+            .join(' ');
+          return (
+            <g key={id}>
+              <path d={path} className="blynk-history-line" style={{ stroke: deviceColors[deviceIds.indexOf(id) % deviceColors.length] }} />
+              {points.length > 0 && (
+                <circle
+                  cx={x(points[points.length - 1].timestamp)}
+                  cy={y(points[points.length - 1].value)}
+                  r="5"
+                  style={{ fill: deviceColors[deviceIds.indexOf(id) % deviceColors.length] }}
+                >
+                  <title>
+                    {id}: {points[points.length - 1].value.toLocaleString([], { maximumFractionDigits: 2 })}
+                    {metricConfig.unit ? ` ${metricConfig.unit}` : ''}
+                  </title>
+                </circle>
+              )}
+            </g>
+          );
+        })}
+        <text x={(chart.left + chart.right) / 2} y={chart.height - 8} textAnchor="middle" className="blynk-history-axis-label">
+          Time
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+function IotTelemetryDashboard({ reading }: { reading: IotTelemetryPoint | null }) {
+  const reportedLevel = reading?.tankPercentage
+    ?? (reading?.waterLevel == null ? null : (reading.waterLevel / IOT_TANK_FULL_HEIGHT_CM) * 100);
+  const levelPercent = reportedLevel === null
+    ? null
+    : Math.max(0, Math.min(100, reportedLevel));
+  const levelStatus = levelPercent === null
+    ? 'No level data'
+    : levelPercent < 20 ? 'Low Level' : levelPercent < 60 ? 'Refill Soon' : 'Normal Level';
+  const wifiValue = reading?.wifiSignal ?? null;
+  const wifiProgress = wifiValue === null ? 0 : Math.max(0, Math.min(100, wifiValue));
+
+  return (
+    <>
+      <div className="iot-dashboard-grid">
+        <section className="iot-tank-card" aria-label="Overhead water tank level">
+          <h3>Overhead Water Tank</h3>
+          <div
+            className="iot-tank-vessel"
+            role="img"
+            aria-label={levelPercent === null ? 'Tank level unavailable' : `Tank ${Math.round(levelPercent)} percent full`}
+          >
+            <div className="iot-tank-water" style={{ height: `${levelPercent ?? 0}%` }} />
+            <span>{levelPercent === null ? '—' : `${Math.round(levelPercent)}%`}</span>
+          </div>
+          <span className={`iot-level-badge${levelPercent !== null && levelPercent < 60 ? ' is-warning' : ''}`}>
+            {levelStatus}
+          </span>
+          <p>Live-style tank visualization</p>
+        </section>
+
+        <div className="iot-primary-metrics">
+          <article className="iot-stat-card">
+            <span>Available Water</span>
+            <strong>{reading?.availableLitres == null ? '—' : `${reading.availableLitres.toLocaleString()} L`}</strong>
+            <small>{reading?.availableLitres == null ? 'No volume reading reported' : 'Latest device reading'}</small>
+          </article>
+          <article className="iot-stat-card">
+            <span>Water Height</span>
+            <strong>{reading?.waterLevel == null ? '—' : `${reading.waterLevel.toLocaleString()} cm`}</strong>
+            <small>Assumed full height: {IOT_TANK_FULL_HEIGHT_CM} cm</small>
+          </article>
+          <article className="iot-stat-card">
+            <span>Refill Status</span>
+            <strong className="iot-refill-value">{reading?.refillStatus?.trim() || '—'}</strong>
+            <small>{reading ? 'Latest device status' : 'Waiting for telemetry'}</small>
+          </article>
+        </div>
+      </div>
+
+      <div className="iot-secondary-metrics">
+        <article className="iot-stat-card iot-wifi-card">
+          {wifiValue === null ? (
+            <div className="iot-wifi-empty">
+              <span>Wi-Fi</span>
+              <strong>—</strong>
+              <small>No signal reading</small>
+            </div>
+          ) : (
+            <Speedometer
+              value={Math.round(wifiProgress)}
+              max={100}
+              size={150}
+              label="Wi-Fi"
+              unit="%"
+              highValueIsGood
+            />
+          )}
+        </article>
+        <article className="iot-stat-card">
+          <span>⏱ Uptime</span>
+          <strong>{formatTelemetryUptime(reading?.uptimeMs)}</strong>
+          <small>{reading ? 'Since device restart' : 'Waiting for telemetry'}</small>
+        </article>
+        <article className="iot-stat-card">
+          <span>📡 Data</span>
+          <strong>{reading ? 'Recorded' : 'No data'}</strong>
+          <small>{reading ? `Device timestamp: ${new Date(reading.timestamp).toLocaleString()}` : 'No device readings received'}</small>
+        </article>
+      </div>
+    </>
+  );
+}
+
 // Request the pins we need
 const BLYNK_API_URL = 'https://blynk.cloud/external/api/get?token=2NMuxK5u-e8X0yB7nF0Ye459GIGH21jC&V1&V2&V3&V4&V6&V9';
 
@@ -649,7 +885,21 @@ const formatPinValue = (pin: string, value?: number | null) => {
 };
 
 // Small SVG speedometer component
-function Speedometer({ value = 0, max = 100, size = 160, label = '' }: { value?: number; max?: number; size?: number; label?: string }) {
+function Speedometer({
+  value = 0,
+  max = 100,
+  size = 160,
+  label = '',
+  unit = '',
+  highValueIsGood = false,
+}: {
+  value?: number;
+  max?: number;
+  size?: number;
+  label?: string;
+  unit?: string;
+  highValueIsGood?: boolean;
+}) {
   const safeMax = max > 0 ? max : 1;
   const safeValue = Number.isFinite(value) ? value : 0;
   const ratio = Math.max(0, Math.min(1, safeValue / safeMax));
@@ -677,13 +927,23 @@ function Speedometer({ value = 0, max = 100, size = 160, label = '' }: { value?:
     y: cy + 7 * Math.sin(toRad(currentAngle - 90)),
   };
   const displayValue = Number.isInteger(safeValue) ? String(safeValue) : safeValue.toFixed(1);
-  const status = ratio >= 0.8 ? 'High' : ratio >= 0.45 ? 'Normal' : 'Low';
-  const statusColor = ratio >= 0.8 ? '#dc2626' : ratio >= 0.45 ? '#0f766e' : '#2563eb';
-  const segments = [
-    { from: startAngle, to: startAngle + (endAngle - startAngle) * 0.45, color: '#38bdf8' },
-    { from: startAngle + (endAngle - startAngle) * 0.45, to: startAngle + (endAngle - startAngle) * 0.8, color: '#22c55e' },
-    { from: startAngle + (endAngle - startAngle) * 0.8, to: endAngle, color: '#f97316' },
-  ];
+  const status = highValueIsGood
+    ? ratio >= 0.75 ? 'Good' : ratio >= 0.4 ? 'Fair' : 'Weak'
+    : ratio >= 0.8 ? 'High' : ratio >= 0.45 ? 'Normal' : 'Low';
+  const statusColor = highValueIsGood
+    ? ratio >= 0.75 ? '#0f766e' : ratio >= 0.4 ? '#d97706' : '#dc2626'
+    : ratio >= 0.8 ? '#dc2626' : ratio >= 0.45 ? '#0f766e' : '#2563eb';
+  const segments = highValueIsGood
+    ? [
+      { from: startAngle, to: startAngle + (endAngle - startAngle) * 0.4, color: '#ef4444' },
+      { from: startAngle + (endAngle - startAngle) * 0.4, to: startAngle + (endAngle - startAngle) * 0.75, color: '#f59e0b' },
+      { from: startAngle + (endAngle - startAngle) * 0.75, to: endAngle, color: '#22c55e' },
+    ]
+    : [
+      { from: startAngle, to: startAngle + (endAngle - startAngle) * 0.45, color: '#38bdf8' },
+      { from: startAngle + (endAngle - startAngle) * 0.45, to: startAngle + (endAngle - startAngle) * 0.8, color: '#22c55e' },
+      { from: startAngle + (endAngle - startAngle) * 0.8, to: endAngle, color: '#f97316' },
+    ];
   const ticks = Array.from({ length: 6 }, (_, index) => {
     const angle = startAngle + ((endAngle - startAngle) / 5) * index;
     const inner = { x: cx + (r - 13) * Math.cos(toRad(angle)), y: cy + (r - 13) * Math.sin(toRad(angle)) };
@@ -694,7 +954,7 @@ function Speedometer({ value = 0, max = 100, size = 160, label = '' }: { value?:
   });
 
   return (
-    <svg className="professional-speedometer" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${label} ${displayValue}`}>
+    <svg className="professional-speedometer" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${label} ${displayValue}${unit}`}>
       <defs>
         <filter id={`gauge-shadow-${label.replace(/\W/g, '')}-${size}`} x="-20%" y="-20%" width="140%" height="140%">
           <feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#0f172a" floodOpacity="0.14" />
@@ -724,7 +984,7 @@ function Speedometer({ value = 0, max = 100, size = 160, label = '' }: { value?:
         {label}
       </text>
       <text x={cx} y={size * 0.84} fontSize={size > 180 ? 32 : 22} textAnchor="middle" fill="#0f172a" fontWeight={800}>
-        {displayValue}
+        {displayValue}{unit}
       </text>
       <g>
         <rect x={cx - 31} y={size * 0.88} width={62} height={18} rx={9} fill={statusColor} opacity={0.12} />
@@ -830,7 +1090,7 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   const [mainError, setMainError] = useState<string | null>(null);
   const [mainTank, setMainTank] = useState<MainTankReading | null>(null);
   const [mainHistory, setMainHistory] = useState<MainTankReading[]>([]);
-  const [activeTab, setActiveTab] = useState<'levels' | 'trends'>('levels');
+  const [activeTab, setActiveTab] = useState<'levels' | 'trends' | 'iot'>('levels');
   const [selectedTank, setSelectedTank] = useState<TankLevelSelection>('both');
   const [selectedMetric, setSelectedMetric] = useState<TankLevelMetric>('feet');
   const [blynkHistoryRange, setBlynkHistoryRange] = useState<BlynkReadingsRange>('6h');
@@ -838,6 +1098,16 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   const [blynkHistoryLoading, setBlynkHistoryLoading] = useState(true);
   const [blynkHistoryError, setBlynkHistoryError] = useState<string | null>(null);
   const [blynkHistoryRefresh, setBlynkHistoryRefresh] = useState(0);
+  const [iotHistoryRange, setIotHistoryRange] = useState<BlynkReadingsRange>('6h');
+  const [iotHistory, setIotHistory] = useState<IotTelemetryPoint[]>([]);
+  const [iotLatestReading, setIotLatestReading] = useState<IotTelemetryPoint | null>(null);
+  const [iotDevices, setIotDevices] = useState<string[]>([]);
+  const [iotDeviceId, setIotDeviceId] = useState('all');
+  const [iotMetric, setIotMetric] = useState<IotTelemetryMetric>('tankPercentage');
+  const [iotHistoryLoading, setIotHistoryLoading] = useState(false);
+  const [iotHistoryError, setIotHistoryError] = useState<string | null>(null);
+  const [iotHistoryRefresh, setIotHistoryRefresh] = useState(0);
+  const iotHistoryLoaded = useRef(false);
 
   const chartMaxValue = Math.max(
     1,
@@ -960,6 +1230,60 @@ export default function WaterTankLevelMonitor(): JSX.Element {
     };
   }, [activeTab, blynkHistoryRange, blynkHistoryRefresh]);
 
+  useEffect(() => {
+    if (activeTab !== 'iot') {
+      return;
+    }
+
+    let active = true;
+    if (!iotHistoryLoaded.current) {
+      setIotHistoryLoading(true);
+    }
+    setIotHistoryError(null);
+
+    apiService.getIotTelemetryReadings(iotHistoryRange, iotDeviceId === 'all' ? undefined : iotDeviceId)
+      .then(({ data }) => {
+        if (active) {
+          iotHistoryLoaded.current = true;
+          setIotHistory(data.readings);
+          setIotLatestReading(data.latestReading);
+          setIotDevices(data.devices);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setIotHistoryError(
+            loadError instanceof Error ? loadError.message : 'Failed to load IoT telemetry history.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIotHistoryLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab, iotHistoryRange, iotDeviceId, iotHistoryRefresh]);
+
+  useEffect(() => {
+    if (activeTab !== 'iot') {
+      return;
+    }
+
+    const refreshTimer = window.setInterval(() => {
+      setIotHistoryRefresh((refresh) => refresh + 1);
+    }, 5000);
+
+    return () => window.clearInterval(refreshTimer);
+  }, [activeTab]);
+
+  const iotDashboardDevice = iotDeviceId === 'all'
+    ? iotLatestReading?.deviceId ?? 'All devices'
+    : iotDeviceId;
+
   return (
     <div className="water-tank-monitor-container">
       <div className="water-tank-monitor-tabs" role="group" aria-label="Tank monitor view">
@@ -979,7 +1303,109 @@ export default function WaterTankLevelMonitor(): JSX.Element {
         >
           Water Trends
         </button>
+        <button
+          type="button"
+          className={`water-tank-monitor-tab${activeTab === 'iot' ? ' is-active' : ''}`}
+          aria-pressed={activeTab === 'iot'}
+          onClick={() => setActiveTab('iot')}
+        >
+          IOT Monitoring
+        </button>
       </div>
+
+      {activeTab === 'iot' && (
+        <section className="iot-monitor-view" aria-label="IoT telemetry monitoring">
+          <header className="iot-dashboard-header">
+            <div>
+              <div className="iot-dashboard-title">
+                <span aria-hidden="true">💧</span>
+                <h2>Smart Tank Monitor</h2>
+              </div>
+              <p>IoT Water Management · {iotDashboardDevice}</p>
+            </div>
+            <span className={`iot-device-status${iotLatestReading ? ' is-live' : ''}`}>
+              <span aria-hidden="true" />
+              {iotLatestReading ? 'Data Available' : 'Waiting for Telemetry'}
+            </span>
+          </header>
+
+          <div className="iot-device-select-row">
+            <label htmlFor="iot-selected-device">Selected device</label>
+            <select
+              id="iot-selected-device"
+              value={iotDeviceId}
+              onChange={(event) => setIotDeviceId(event.currentTarget.value)}
+            >
+              <option value="all">All devices</option>
+              {iotDevices.map((device) => <option value={device} key={device}>{device}</option>)}
+            </select>
+          </div>
+
+          {iotHistoryError && <div className="message error" role="alert">{iotHistoryError}</div>}
+
+          <IotTelemetryDashboard reading={iotLatestReading} />
+
+          <section className="iot-history-panel" aria-label="Historical IoT telemetry">
+            <div className="iot-history-heading">
+              <div>
+                <span className="main-tank-global-eyebrow">Historical sensor data</span>
+                <h3>Telemetry Trends</h3>
+              </div>
+              <div className="iot-history-controls">
+                <label className="blynk-series-control">
+                  <span>Measure</span>
+                  <select
+                    value={iotMetric}
+                    onChange={(event) => {
+                      const selectedMetric = IOT_TELEMETRY_METRICS.find((metric) => metric.value === event.currentTarget.value);
+                      if (selectedMetric) {
+                        setIotMetric(selectedMetric.value);
+                      }
+                    }}
+                  >
+                    {IOT_TELEMETRY_METRICS.map((metric) => (
+                      <option value={metric.value} key={metric.value}>
+                        {metric.label}{metric.unit ? ` (${metric.unit})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="graph-refresh-btn"
+                  type="button"
+                  onClick={() => setIotHistoryRefresh((refresh) => refresh + 1)}
+                  disabled={iotHistoryLoading}
+                >
+                  {iotHistoryLoading ? 'Loading…' : 'Refresh history'}
+                </button>
+              </div>
+            </div>
+            <div className="blynk-history-ranges" role="group" aria-label="IoT telemetry time range">
+              {BLYNK_HISTORY_RANGES.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`blynk-history-range${iotHistoryRange === option.value ? ' is-active' : ''}`}
+                  aria-pressed={iotHistoryRange === option.value}
+                  onClick={() => setIotHistoryRange(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {iotHistoryLoading ? (
+              <LoadingSpinner text="Loading IoT telemetry history" />
+            ) : (
+              <IotTelemetryHistoryChart
+                readings={iotHistory}
+                range={iotHistoryRange}
+                deviceId={iotDeviceId}
+                metric={iotMetric}
+              />
+            )}
+          </section>
+        </section>
+      )}
 
       {activeTab === 'trends' && (
         <section className="blynk-history-panel blynk-history-fullscreen" aria-label="Tank level trends">
