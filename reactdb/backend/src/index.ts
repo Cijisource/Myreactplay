@@ -1377,6 +1377,7 @@ app.get('/api/rental/payments/:monthYear', async (req: Request, res: Response) =
           o.Id as occupancyId,
           t.Id as tenantId,
           t.Name as tenantName,
+          LTRIM(RTRIM(t.Phone)) as tenantPhone,
           rd.Number as roomNumber,
           ISNULL(o.RentFixed, rd.Rent) as rentFixed,
           CAST(latestPayment.rentReceivedOn AS NVARCHAR) as rentReceivedOn,
@@ -1729,11 +1730,15 @@ const BLYNK_READING_RANGES = {
   '1h': { bucketMinutes: 1 },
   '2h': { bucketMinutes: 2 },
   '3h': { bucketMinutes: 3 },
+  '5h': { bucketMinutes: 5 },
   '6h': { bucketMinutes: 5 },
   '1d': { bucketMinutes: 15 },
+  '3d': { bucketMinutes: 30 },
+  '5d': { bucketMinutes: 60 },
   '1week': { bucketMinutes: 120 },
   '15days': { bucketMinutes: 240 },
   '1month': { bucketMinutes: 360 },
+  '3months': { bucketMinutes: 720 },
   '6months': { bucketMinutes: 1440 },
 } as const;
 
@@ -1758,11 +1763,15 @@ app.get('/api/water-tank/readings', verifyToken, requireRole(['admin', 'manager'
           WHEN '1h' THEN DATEADD(HOUR, -1, @endDate)
           WHEN '2h' THEN DATEADD(HOUR, -2, @endDate)
           WHEN '3h' THEN DATEADD(HOUR, -3, @endDate)
+          WHEN '5h' THEN DATEADD(HOUR, -5, @endDate)
           WHEN '6h' THEN DATEADD(HOUR, -6, @endDate)
           WHEN '1d' THEN DATEADD(DAY, -1, @endDate)
+          WHEN '3d' THEN DATEADD(DAY, -3, @endDate)
+          WHEN '5d' THEN DATEADD(DAY, -5, @endDate)
           WHEN '1week' THEN DATEADD(DAY, -7, @endDate)
           WHEN '15days' THEN DATEADD(DAY, -15, @endDate)
           WHEN '1month' THEN DATEADD(MONTH, -1, @endDate)
+          WHEN '3months' THEN DATEADD(MONTH, -3, @endDate)
           WHEN '6months' THEN DATEADD(MONTH, -6, @endDate)
         END;
 
@@ -1808,6 +1817,199 @@ app.get('/api/water-tank/readings', verifyToken, requireRole(['admin', 'manager'
     console.error('Get Blynk reading history error:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: 'Failed to retrieve Blynk reading history', details: errorMessage });
+  }
+});
+
+app.get('/api/water-tank/iot-readings', verifyToken, requireRole(['admin', 'manager', 'utilities_manager']), async (req: Request, res: Response) => {
+  const range = typeof req.query.range === 'string' ? req.query.range : '1d';
+  const rangeConfig = Object.prototype.hasOwnProperty.call(BLYNK_READING_RANGES, range)
+    ? BLYNK_READING_RANGES[range as keyof typeof BLYNK_READING_RANGES]
+    : undefined;
+  const deviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId.trim() : '';
+  const latestOnly = req.query.latestOnly === 'true';
+
+  if (!rangeConfig) {
+    return res.status(400).json({ error: 'Unsupported range. Choose one of the supported telemetry reading ranges.' });
+  }
+  if (deviceId.length > 100) {
+    return res.status(400).json({ error: 'Device ID must be 100 characters or fewer.' });
+  }
+
+  try {
+    const pool = getPool();
+    const devicesResult = await pool.request().query(`
+      SELECT DISTINCT DeviceId AS deviceId
+      FROM dbo.DeviceTelemetry
+      ORDER BY DeviceId
+    `);
+    const latestResult = await pool.request()
+      .input('latestDeviceId', sql.NVarChar(100), deviceId || null)
+      .query(`
+        ;WITH LatestReading AS (
+          SELECT TOP (1)
+            DeviceDateTime AS timestamp,
+            DeviceId AS deviceId,
+            UptimeMs AS uptimeMs,
+            WifiSignal AS wifiSignal,
+            WaterLevel AS waterLevel,
+            TankPercentage AS tankPercentage,
+            AvailableLitres AS availableLitres,
+            RefillStatus AS refillStatus
+          FROM dbo.DeviceTelemetry
+          WHERE (@latestDeviceId IS NULL OR DeviceId = @latestDeviceId)
+          ORDER BY DeviceTimestamp DESC, Id DESC
+        )
+        SELECT
+          latest.timestamp,
+          latest.deviceId,
+          latest.uptimeMs,
+          latest.wifiSignal,
+          latest.waterLevel,
+          latest.tankPercentage,
+          latest.availableLitres,
+          latest.refillStatus,
+          refillStart.refillStartedAt,
+          refillIdle.refillIdleAt
+        FROM LatestReading AS latest
+        OUTER APPLY (
+          SELECT TOP (1)
+            DeviceTimestamp,
+            Id
+          FROM dbo.DeviceTelemetry
+          WHERE DeviceId = latest.deviceId
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(RefillStatus)), ' ', '_'), '-', '_')) IN ('IN_PROGRESS', 'STARTED')
+          ORDER BY DeviceTimestamp DESC, Id DESC
+        ) AS lastProgress
+        OUTER APPLY (
+          SELECT TOP (1)
+            previous.DeviceTimestamp,
+            previous.Id
+          FROM dbo.DeviceTelemetry AS previous
+          WHERE previous.DeviceId = latest.deviceId
+            AND lastProgress.Id IS NOT NULL
+            AND (
+              previous.RefillStatus IS NULL
+              OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(previous.RefillStatus)), ' ', '_'), '-', '_')) NOT IN ('IN_PROGRESS', 'STARTED')
+            )
+            AND (
+              previous.DeviceTimestamp < lastProgress.DeviceTimestamp
+              OR (
+                previous.DeviceTimestamp = lastProgress.DeviceTimestamp
+                AND previous.Id < lastProgress.Id
+              )
+            )
+          ORDER BY previous.DeviceTimestamp DESC, previous.Id DESC
+        ) AS previousStatus
+        OUTER APPLY (
+          SELECT TOP (1)
+            currentStatus.DeviceDateTime AS refillStartedAt
+          FROM dbo.DeviceTelemetry AS currentStatus
+          WHERE currentStatus.DeviceId = latest.deviceId
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(currentStatus.RefillStatus)), ' ', '_'), '-', '_')) IN ('IN_PROGRESS', 'STARTED')
+            AND lastProgress.Id IS NOT NULL
+            AND (
+              previousStatus.Id IS NULL
+              OR currentStatus.DeviceTimestamp > previousStatus.DeviceTimestamp
+              OR (
+                currentStatus.DeviceTimestamp = previousStatus.DeviceTimestamp
+                AND currentStatus.Id > previousStatus.Id
+              )
+            )
+            AND (
+              currentStatus.DeviceTimestamp < lastProgress.DeviceTimestamp
+              OR (
+                currentStatus.DeviceTimestamp = lastProgress.DeviceTimestamp
+                AND currentStatus.Id <= lastProgress.Id
+              )
+            )
+          ORDER BY currentStatus.DeviceTimestamp ASC, currentStatus.Id ASC
+        ) AS refillStart
+        OUTER APPLY (
+          SELECT TOP (1)
+            idle.DeviceDateTime AS refillIdleAt
+          FROM dbo.DeviceTelemetry AS idle
+          WHERE idle.DeviceId = latest.deviceId
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(idle.RefillStatus)), ' ', '_'), '-', '_')) = 'IDLE'
+            AND lastProgress.Id IS NOT NULL
+            AND (
+              idle.DeviceTimestamp > lastProgress.DeviceTimestamp
+              OR (
+                idle.DeviceTimestamp = lastProgress.DeviceTimestamp
+                AND idle.Id > lastProgress.Id
+              )
+            )
+          ORDER BY idle.DeviceTimestamp ASC, idle.Id ASC
+        ) AS refillIdle
+      `);
+    const readings = latestOnly
+      ? []
+      : (await pool.request()
+        .input('range', sql.VarChar(16), range)
+        .input('bucketMinutes', sql.Int, rangeConfig.bucketMinutes)
+        .input('deviceId', sql.NVarChar(100), deviceId || null)
+        .query(`
+        DECLARE @endDate datetime2(7) = SYSUTCDATETIME();
+        DECLARE @startDate datetime2(7) = CASE @range
+          WHEN '1h' THEN DATEADD(HOUR, -1, @endDate)
+          WHEN '2h' THEN DATEADD(HOUR, -2, @endDate)
+          WHEN '3h' THEN DATEADD(HOUR, -3, @endDate)
+          WHEN '5h' THEN DATEADD(HOUR, -5, @endDate)
+          WHEN '6h' THEN DATEADD(HOUR, -6, @endDate)
+          WHEN '1d' THEN DATEADD(DAY, -1, @endDate)
+          WHEN '3d' THEN DATEADD(DAY, -3, @endDate)
+          WHEN '5d' THEN DATEADD(DAY, -5, @endDate)
+          WHEN '1week' THEN DATEADD(DAY, -7, @endDate)
+          WHEN '15days' THEN DATEADD(DAY, -15, @endDate)
+          WHEN '1month' THEN DATEADD(MONTH, -1, @endDate)
+          WHEN '3months' THEN DATEADD(MONTH, -3, @endDate)
+          WHEN '6months' THEN DATEADD(MONTH, -6, @endDate)
+        END;
+
+        ;WITH RankedReadings AS (
+          SELECT
+            DeviceDateTime AS timestamp,
+            DeviceId AS deviceId,
+            UptimeMs AS uptimeMs,
+            WifiSignal AS wifiSignal,
+            WaterLevel AS waterLevel,
+            TankPercentage AS tankPercentage,
+            AvailableLitres AS availableLitres,
+            RefillStatus AS refillStatus,
+            ROW_NUMBER() OVER (
+              PARTITION BY DeviceId,
+                DATEDIFF(MINUTE, CONVERT(datetime2, '20000101', 112), DeviceDateTime) / @bucketMinutes
+              ORDER BY DeviceTimestamp DESC, Id DESC
+            ) AS bucketRank
+          FROM dbo.DeviceTelemetry
+          WHERE DeviceDateTime >= @startDate
+            AND DeviceDateTime <= @endDate
+            AND (@deviceId IS NULL OR DeviceId = @deviceId)
+        )
+        SELECT
+          timestamp,
+          deviceId,
+          uptimeMs,
+          wifiSignal,
+          waterLevel,
+          tankPercentage,
+          availableLitres,
+          refillStatus
+        FROM RankedReadings
+        WHERE bucketRank = 1
+        ORDER BY timestamp ASC, deviceId ASC
+        `)).recordset;
+
+    res.json({
+      range,
+      bucketMinutes: rangeConfig.bucketMinutes,
+      devices: devicesResult.recordset.map((row) => String(row.deviceId)),
+      latestReading: latestResult.recordset[0] ?? null,
+      readings,
+    });
+  } catch (error) {
+    console.error('Get IoT telemetry history error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve IoT telemetry history', details: errorMessage });
   }
 });
 
@@ -5309,6 +5511,39 @@ app.get('/api/room-cleaning', async (req: Request, res: Response) => {
   }
 });
 
+app.get('/api/room-cleaning/monthly-status', async (req: Request, res: Response) => {
+  const month = req.query.month;
+  if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+    return res.status(400).json({ error: 'A valid month in YYYY-MM format is required' });
+  }
+
+  try {
+    const pool = getPool();
+    const result = await pool.request()
+      .input('monthStart', sql.VarChar(7), month)
+      .query(`
+        SELECT
+          r.Id as roomId,
+          r.Number as roomNumber,
+          r.Beds as beds,
+          COUNT(CASE WHEN s.[Status] = 'cleaned' THEN 1 END) as cleaned,
+          COUNT(CASE WHEN s.[Status] = 'pending' THEN 1 END) as pending
+        FROM RoomDetail r
+        LEFT JOIN RoomCleaningStatus s
+          ON s.RoomId = r.Id
+          AND s.CleaningDate >= CONVERT(date, @monthStart + '-01')
+          AND s.CleaningDate < DATEADD(month, 1, CONVERT(date, @monthStart + '-01'))
+        GROUP BY r.Id, r.Number, r.Beds
+        ORDER BY TRY_CONVERT(int, r.Number), r.Number
+      `);
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Get monthly room cleaning status error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve monthly room cleaning status', details: errorMessage });
+  }
+});
+
 // Count recorded cleaned and pending statuses over the last 30 days
 app.get('/api/room-cleaning/frequency', async (_req: Request, res: Response) => {
   try {
@@ -5347,8 +5582,13 @@ app.get('/api/room-cleaning/frequency', async (_req: Request, res: Response) => 
       GROUP BY r.Id, r.Number
       ORDER BY TRY_CONVERT(int, r.Number), r.Number;
     `);
+    const totalRoomsResult = await pool.request().query(`
+      SELECT COUNT(*) as totalRooms
+      FROM RoomDetail
+    `);
     res.json({
       ...result.recordset[0],
+      totalRooms: totalRoomsResult.recordset[0]?.totalRooms ?? 0,
       cleanedRooms: cleanedRoomsResult.recordset,
       roomFrequencies: roomFrequenciesResult.recordset,
     });

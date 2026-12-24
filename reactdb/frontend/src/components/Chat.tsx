@@ -41,7 +41,21 @@ type ChatSearchPagination = {
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const CHAT_SEARCH_DEBOUNCE_MS = 350;
 const CHAT_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
+
+const highlightSearchTerms = (text: string, terms: string[]) => {
+  const searchTerms = Array.from(new Set(terms.map((term) => term.trim()).filter(Boolean)))
+    .sort((left, right) => right.length - left.length);
+  if (searchTerms.length === 0) return text;
+
+  const escapedTerms = searchTerms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const segments = text.split(new RegExp(`(${escapedTerms.join('|')})`, 'gi'));
+  return segments.map((segment, index) => index % 2 === 1
+    ? <mark className="chat-search-highlight" key={`${index}-${segment}`}>{segment}</mark>
+    : segment
+  );
+};
 
 const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => {
   const byId = new Map(current.map((message) => [message.id, message]));
@@ -128,9 +142,12 @@ function Chat({ onClose }: { onClose: () => void }) {
   const recordingTooLargeRef = useRef(false);
   const recordingFailedRef = useRef(false);
   const recordingTimerRef = useRef<number | null>(null);
+  const searchDebounceRef = useRef<number | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   const visibleMessages = searchResults ?? messages;
   const chronologicalMessages = [...visibleMessages].reverse();
+  const highlightTerms = searchResults === null ? [] : [searchText, searchSender];
   const mediaKey = useMemo(
     () => visibleMessages.flatMap((message) => message.media.map((media) => media.id)).join(','),
     [visibleMessages]
@@ -260,16 +277,28 @@ function Chat({ onClose }: { onClose: () => void }) {
     }
   }, [messages, mediaUrls, searchResults]);
 
-  const runSearch = async (event?: FormEvent<HTMLFormElement>, page: number = 1) => {
+  const runSearch = async (
+    event?: FormEvent<HTMLFormElement>,
+    page: number = 1,
+    queryText: string = searchText,
+    senderText: string = searchSender
+  ) => {
     event?.preventDefault();
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    const requestId = ++searchRequestIdRef.current;
+
     if (searchFrom && searchTo && searchFrom > searchTo) {
+      setSearching(false);
       setError('The start date must not be later than the end date.');
       return;
     }
 
     const filters = [
-      searchText.trim() || '',
-      searchSender.trim() ? `sender: ${searchSender.trim()}` : '',
+      queryText.trim() || '',
+      senderText.trim() ? `sender: ${senderText.trim()}` : '',
       searchFrom ? `from: ${searchFrom}` : '',
       searchTo ? `to: ${searchTo}` : '',
       attachmentsOnly ? 'with attachments' : ''
@@ -280,30 +309,75 @@ function Chat({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const response = await apiService.searchChatMessages({
-        q: searchText.trim() || undefined,
-        sender: searchSender.trim() || undefined,
+        q: queryText.trim() || undefined,
+        sender: senderText.trim() || undefined,
         from: searchFrom || undefined,
         to: searchTo || undefined,
         attachmentsOnly: attachmentsOnly || undefined,
         page,
         pageSize: 25
       });
+      if (requestId !== searchRequestIdRef.current) return;
       setSearchResults(response.data.messages);
       setSearchPagination(response.data.pagination);
       setSearchDescription(description);
     } catch (searchError) {
+      if (requestId !== searchRequestIdRef.current) return;
       setError(searchError instanceof Error ? searchError.message : 'Unable to search chat messages.');
     } finally {
-      setSearching(false);
+      if (requestId === searchRequestIdRef.current) setSearching(false);
     }
   };
 
+  const scheduleSearch = (nextText: string, nextSender: string) => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    searchRequestIdRef.current += 1;
+    setSearching(false);
+
+    if (
+      !nextText.trim() &&
+      !nextSender.trim() &&
+      !searchFrom &&
+      !searchTo &&
+      !attachmentsOnly
+    ) {
+      setSearchResults(null);
+      setSearchPagination(null);
+      setSearchDescription('');
+      return;
+    }
+
+    searchDebounceRef.current = window.setTimeout(() => {
+      searchDebounceRef.current = null;
+      void runSearch(undefined, 1, nextText, nextSender);
+    }, CHAT_SEARCH_DEBOUNCE_MS);
+  };
+
+  const handleSearchTextChange = (nextText: string) => {
+    setSearchText(nextText);
+    scheduleSearch(nextText, searchSender);
+  };
+
+  const handleSearchSenderChange = (nextSender: string) => {
+    setSearchSender(nextSender);
+    scheduleSearch(searchText, nextSender);
+  };
+
   const clearSearch = () => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    searchRequestIdRef.current += 1;
     setSearchText('');
     setSearchSender('');
     setSearchFrom('');
     setSearchTo('');
     setAttachmentsOnly(false);
+    setSearching(false);
     setSearchResults(null);
     setSearchPagination(null);
     setSearchDescription('');
@@ -315,6 +389,10 @@ function Chat({ onClose }: { onClose: () => void }) {
     if (recordingTimerRef.current !== null) {
       window.clearInterval(recordingTimerRef.current);
     }
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+    }
+    searchRequestIdRef.current += 1;
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
       recorderRef.current.ondataavailable = null;
       recorderRef.current.onstop = null;
@@ -729,7 +807,7 @@ function Chat({ onClose }: { onClose: () => void }) {
               <input
                 type="search"
                 value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
+                onChange={(event) => handleSearchTextChange(event.target.value)}
                 placeholder="Type a word or phrase…"
                 maxLength={200}
               />
@@ -740,7 +818,7 @@ function Chat({ onClose }: { onClose: () => void }) {
                 <input
                   type="search"
                   value={searchSender}
-                  onChange={(event) => setSearchSender(event.target.value)}
+                  onChange={(event) => handleSearchSenderChange(event.target.value)}
                   placeholder="Name"
                   maxLength={255}
                 />
@@ -873,7 +951,7 @@ function Chat({ onClose }: { onClose: () => void }) {
                 </div>
                 <div className="chat-message-body">
                   <div className="chat-message-meta">
-                    <strong>{senderName}</strong>
+                    <strong>{highlightSearchTerms(senderName, highlightTerms)}</strong>
                     <time dateTime={message.createdAt}>
                       {new Date(message.createdAt).toLocaleString()}
                     </time>
@@ -923,7 +1001,11 @@ function Chat({ onClose }: { onClose: () => void }) {
                       </div>
                     </form>
                   ) : (
-                    message.message && <p className="chat-message-text">{message.message}</p>
+                    message.message && (
+                      <p className="chat-message-text">
+                        {highlightSearchTerms(message.message, highlightTerms)}
+                      </p>
+                    )
                   )}
                   {message.media.length > 0 && (
                     <div className="chat-attachments">
@@ -958,14 +1040,16 @@ function Chat({ onClose }: { onClose: () => void }) {
                               <a className="chat-file-download" href={mediaUrl} download={media.fileName}>
                                 <span className="chat-file-icon" aria-hidden="true">↓</span>
                                 <span>
-                                  <strong>{media.fileName}</strong>
+                                  <strong>{highlightSearchTerms(media.fileName, highlightTerms)}</strong>
                                   <small>{(media.fileSize / (1024 * 1024)).toFixed(2)} MB · Download file</small>
                                 </span>
                               </a>
                             ) : (
                               <span className="chat-media-loading">Loading attachment…</span>
                             )}
-                            <span className="chat-attachment-name">{media.fileName}</span>
+                            <span className="chat-attachment-name">
+                              {highlightSearchTerms(media.fileName, highlightTerms)}
+                            </span>
                           </div>
                         );
                       })}

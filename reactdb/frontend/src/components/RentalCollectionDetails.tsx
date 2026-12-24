@@ -25,6 +25,7 @@ interface MonthlyPaymentStatus {
   occupancyId: number;
   tenantId: number;
   tenantName: string;
+  tenantPhone: string | null;
   roomNumber: string;
   rentFixed: number;
   rentReceivedOn: string | null;
@@ -126,6 +127,7 @@ function MonthlyRoomCollectionTable({
       const payment = balancesByOccupancy.get(collection.occupancyId);
       return {
         ...collection,
+        rentAmount: Number(payment?.rentFixed) || 0,
         rentReceived: Number(payment?.rentReceived) || 0,
         paymentStatus: payment?.paymentStatus ?? 'pending' as const,
         outstanding: Number(payment?.rentBalance) || 0
@@ -139,6 +141,7 @@ function MonthlyRoomCollectionTable({
         roomNumber: String(payment.roomNumber),
         paymentDate: '',
         collectedAmount: 0,
+        rentAmount: Number(payment.rentFixed) || 0,
         rentReceived: Number(payment.rentReceived) || 0,
         paymentStatus: payment.paymentStatus,
         outstanding: Number(payment.rentBalance) || 0
@@ -174,6 +177,7 @@ function MonthlyRoomCollectionTable({
               <th scope="col">Room</th>
               <th scope="col">Tenant</th>
               <th scope="col">Collected on date</th>
+              <th scope="col">Rent amount</th>
               <th scope="col">Rent received</th>
               <th scope="col">Rent status</th>
               <th scope="col">Outstanding at month end</th>
@@ -190,6 +194,7 @@ function MonthlyRoomCollectionTable({
                 <td><span className="rental-room-balance-room">Room {row.roomNumber}</span></td>
                 <td className="rental-room-balance-tenant">{row.tenantName}</td>
                 <td className="collected rental-room-balance-amount">{formatCurrency(row.collectedAmount)}</td>
+                <td className="rental-room-balance-amount rental-room-balance-rent">{formatCurrency(row.rentAmount)}</td>
                 <td className="rental-room-balance-amount">{formatCurrency(row.rentReceived)}</td>
                 <td>
                   <span className={`rental-rent-status rental-rent-status--${row.paymentStatus}`}>
@@ -498,6 +503,7 @@ function MonthlyRoomCollectionSummary({
   collections: DailyRoomCollection[];
   selectedOccupancyId: string;
 }) {
+  const [activeRoomTooltip, setActiveRoomTooltip] = useState<string | null>(null);
   const selectedBalances = selectedOccupancyId === 'all'
     ? balances
     : balances.filter((payment) => String(payment.occupancyId) === selectedOccupancyId);
@@ -593,13 +599,35 @@ function MonthlyRoomCollectionSummary({
         </div>
         <ul>
           {statuses.map(({ key, label }) => {
-            const rooms = Array.from(new Set(selectedBalances
+            const roomsByNumber = new Map<string, MonthlyPaymentStatus>();
+            selectedBalances
               .filter((payment) => payment.paymentStatus === key)
-              .map((payment) => String(payment.roomNumber))))
-              .sort((first, second) => first.localeCompare(second, undefined, {
+              .forEach((payment) => {
+                const roomNumber = String(payment.roomNumber);
+                const existing = roomsByNumber.get(roomNumber);
+                if (!existing || Number(payment.rentFixed) > Number(existing.rentFixed)) {
+                  roomsByNumber.set(roomNumber, payment);
+                }
+              });
+            const rooms = Array.from(roomsByNumber.entries())
+              .sort(([first], [second]) => first.localeCompare(second, undefined, {
                 numeric: true,
                 sensitivity: 'base'
               }));
+            const totalRent = rooms.reduce(
+              (total, [, payment]) => total + (Number(payment.rentFixed) || 0),
+              0
+            );
+            const pendingRent = key === 'partial'
+              ? rooms.reduce(
+                (total, [, payment]) =>
+                  total + Math.max(
+                    0,
+                    (Number(payment.proRataRent) || 0) - (Number(payment.rentReceived) || 0)
+                  ),
+                0
+              )
+              : 0;
             return (
               <li key={key} className={`rental-room-status-item rental-room-status-item--${key}`}>
                 <div className="rental-room-status-summary">
@@ -607,11 +635,75 @@ function MonthlyRoomCollectionSummary({
                     <i className="rental-room-status-dot" aria-hidden="true" />
                     {label}
                   </span>
-                  <span className="rental-room-status-count">{rooms.length}</span>
+                  <span className="rental-room-status-value">
+                    {key === 'partial' && (
+                      <>
+                        <strong className="rental-room-status-pending">
+                          {formatCurrency(pendingRent)}
+                          <span className="rental-room-status-actual-rent">
+                            {' '}({formatCurrency(totalRent)})
+                          </span>
+                        </strong>
+                        <small>Pending rent</small>
+                      </>
+                    )}
+                    {key !== 'partial' && <strong>{formatCurrency(totalRent)}</strong>}
+                    <small>{rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}</small>
+                  </span>
                 </div>
                 <div className="rental-room-status-rooms" aria-label={`${label} rooms`}>
                   {rooms.length > 0
-                    ? rooms.map((roomNumber) => <span key={roomNumber}>Room {roomNumber}</span>)
+                    ? rooms.map(([roomNumber, payment]) => (
+                      <button
+                        type="button"
+                        key={roomNumber}
+                        className="rental-room-status-room-button"
+                        onClick={() => setActiveRoomTooltip(
+                          activeRoomTooltip === `${key}-${roomNumber}`
+                            ? null
+                            : `${key}-${roomNumber}`
+                        )}
+                        onBlur={() => setActiveRoomTooltip(null)}
+                        aria-expanded={activeRoomTooltip === `${key}-${roomNumber}`}
+                      >
+                        Room {roomNumber} ·{' '}
+                        {key === 'partial' ? (
+                          <>
+                            <span className="rental-room-status-room-pending">
+                              {formatCurrency(
+                                Math.max(
+                                  0,
+                                  (Number(payment.proRataRent) || 0) - (Number(payment.rentReceived) || 0)
+                                )
+                              )}
+                            </span>
+                            {' '}
+                            <span className="rental-room-status-room-rent">
+                              ({formatCurrency(Number(payment.rentFixed) || 0)})
+                            </span>
+                          </>
+                        ) : (
+                          formatCurrency(Number(payment.rentFixed) || 0)
+                        )}
+                        {activeRoomTooltip === `${key}-${roomNumber}` && (
+                          <span className="rental-room-status-tooltip" role="tooltip">
+                            <strong>{payment.tenantName}</strong>
+                            {payment.tenantPhone?.trim() ? (
+                              <a
+                                className="rental-room-status-phone"
+                                href={`tel:${payment.tenantPhone.replace(/[^\d+]/g, '')}`}
+                                aria-label={`Call ${payment.tenantName} at ${payment.tenantPhone}`}
+                              >
+                                <span aria-hidden="true">☎</span>
+                                <span>{payment.tenantPhone}</span>
+                              </a>
+                            ) : (
+                              <span>Phone not available</span>
+                            )}
+                          </span>
+                        )}
+                      </button>
+                    ))
                     : <span className="rental-room-status-empty">No rooms</span>}
                 </div>
               </li>

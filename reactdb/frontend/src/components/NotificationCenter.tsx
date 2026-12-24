@@ -58,39 +58,66 @@ interface ActivityItem {
 
 const POLL_INTERVAL_MS = 60_000;
 const MAX_ACTIVITY_ITEMS = 80;
+const INDIA_TIME_ZONE = 'Asia/Kolkata';
+
+const parseActivityDate = (value: string | null | undefined): Date | null => {
+  if (!value) return null;
+
+  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  const isDateTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value);
+  const normalizedValue = dateOnly
+    ? `${value}T00:00:00+05:30`
+    : isDateTime
+      ? `${value.replace(' ', 'T')}${hasTimezone ? '' : 'Z'}`
+      : value;
+  const parsed = new Date(normalizedValue);
+
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getIndiaMonthKey = (date: Date): string => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: INDIA_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  return `${year}-${month}`;
+};
 
 const getMonthKey = (value: string | null | undefined): string | null => {
-  if (!value) return null;
-  const isoMonth = value.match(/^(\d{4}-\d{2})/);
-  if (isoMonth) return isoMonth[1];
-
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+  const parsed = parseActivityDate(value);
+  if (!parsed) return null;
+  return getIndiaMonthKey(parsed);
 };
 
 const getMonthBounds = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const lastDay = new Date(year, date.getMonth() + 1, 0).getDate();
+  const monthKey = getIndiaMonthKey(date);
+  const [year, month] = monthKey.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return {
-    monthKey: `${year}-${month}`,
-    startDate: `${year}-${month}-01`,
-    endDate: `${year}-${month}-${String(lastDay).padStart(2, '0')}`,
+    monthKey,
+    startDate: `${monthKey}-01`,
+    endDate: `${monthKey}-${String(lastDay).padStart(2, '0')}`,
   };
 };
 
 const toTimestamp = (value: string | null | undefined): number | null => {
-  if (!value) return null;
-  const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? null : timestamp;
+  return parseActivityDate(value)?.getTime() ?? null;
 };
 
 const formatDate = (value: string): string => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const date = parseActivityDate(value);
+  return date?.toLocaleString('en-IN', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: INDIA_TIME_ZONE,
+    timeZoneName: 'short',
+  }) ?? '';
 };
 
 const readSeenIds = (storageKey: string): string[] => {
@@ -396,7 +423,11 @@ export default function NotificationCenter({ onNavigate }: NotificationCenterPro
           <header className="notification-center-header">
             <div>
               <strong>Notifications</strong>
-              <span>{new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>
+              <span>{new Date().toLocaleDateString(undefined, {
+                month: 'long',
+                year: 'numeric',
+                timeZone: INDIA_TIME_ZONE,
+              })}</span>
             </div>
             {unreadCount > 0 && (
               <button type="button" className="notification-center-mark-read" onClick={markAllRead}>

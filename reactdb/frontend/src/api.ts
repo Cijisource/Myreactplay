@@ -33,11 +33,15 @@ export type BlynkReadingsRange =
   | '1h'
   | '2h'
   | '3h'
+  | '5h'
   | '6h'
   | '1d'
+  | '3d'
+  | '5d'
   | '1week'
   | '15days'
   | '1month'
+  | '3months'
   | '6months';
 
 export interface BlynkReadingPoint {
@@ -45,6 +49,19 @@ export interface BlynkReadingPoint {
   deviceId: number;
   pinName: string;
   value: number;
+}
+
+export interface IotTelemetryPoint {
+  timestamp: string;
+  deviceId: string;
+  uptimeMs: number | null;
+  wifiSignal: number | null;
+  waterLevel: number | null;
+  tankPercentage: number | null;
+  availableLitres: number | null;
+  refillStatus: string | null;
+  refillStartedAt?: string | null;
+  refillIdleAt?: string | null;
 }
 
 const ACCESS_TOKEN_KEY = 'authToken';
@@ -512,7 +529,19 @@ export const apiService = {
       '/water-tank/readings',
       { params: { range } }
     ),
-
+  getIotTelemetryReadings: (range: BlynkReadingsRange, deviceId?: string) =>
+    api.get<{
+      range: BlynkReadingsRange;
+      bucketMinutes: number;
+      devices: string[];
+      latestReading: IotTelemetryPoint | null;
+      readings: IotTelemetryPoint[];
+    }>('/water-tank/iot-readings', { params: { range, deviceId } }),
+  getLatestIotTelemetry: (deviceId?: string) =>
+    api.get<{
+      devices: string[];
+      latestReading: IotTelemetryPoint | null;
+    }>('/water-tank/iot-readings', { params: { range: '1d', deviceId, latestOnly: true } }),
   // Chat APIs
   getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>
     api.get('/chat/messages', { params }),
@@ -623,6 +652,8 @@ export const apiService = {
     data: { date: string; status: 'cleaned' | 'pending' }
   ) => api.put(`/floor-cleaning/${encodeURIComponent(floorId)}`, data),
   getRoomCleaningFrequency: () => api.get('/room-cleaning/frequency'),
+  getMonthlyRoomCleaningStatus: (month: string) =>
+    api.get(`/room-cleaning/monthly-status?month=${encodeURIComponent(month)}`),
   getRoomCleaningHistory: (roomId: number) => api.get(`/room-cleaning/${roomId}/history`),
   updateRoomCleaningStatus: (roomId: number, data: { date: string; status: 'cleaned' | 'pending' }) =>
     api.put(`/room-cleaning/${roomId}`, data),
