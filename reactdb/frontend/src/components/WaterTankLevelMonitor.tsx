@@ -74,8 +74,12 @@ const IOT_TELEMETRY_METRICS: { value: IotTelemetryMetric; label: string; unit: s
   { value: 'uptime', label: 'Uptime', unit: 'h' },
 ];
 
-const IOT_TANK_FULL_HEIGHT_CM = 200;
-const IOT_TANK_CAPACITY_LITRES = 2600;
+const IOT_TANK_LENGTH_CM = 225;
+const IOT_TANK_WIDTH_CM = 130;
+const IOT_TANK_FULL_HEIGHT_CM = 77;
+const IOT_TANK_SENSOR_HEIGHT_CM = 83;
+const IOT_TANK_CAPACITY_LITRES =
+  (IOT_TANK_LENGTH_CM * IOT_TANK_WIDTH_CM * IOT_TANK_FULL_HEIGHT_CM) / 1000;
 const IOT_TIMELINE_RANGE_MS: Record<BlynkReadingsRange, number> = {
   '1h': 60 * 60 * 1000,
   '2h': 2 * 60 * 60 * 1000,
@@ -1246,7 +1250,11 @@ function IotTelemetryDashboard({
             <div className="iot-height-value">
               <span>Water Height</span>
               <strong>{reading?.waterLevel == null ? '—' : `${reading.waterLevel.toLocaleString()} cm`}</strong>
-              <small>Full height: {IOT_TANK_FULL_HEIGHT_CM} cm</small>
+              <small>Tank height: {IOT_TANK_FULL_HEIGHT_CM} cm · Sensor height: {IOT_TANK_SENSOR_HEIGHT_CM} cm</small>
+              <small>
+                Dimensions: {IOT_TANK_LENGTH_CM} × {IOT_TANK_WIDTH_CM} × {IOT_TANK_FULL_HEIGHT_CM} cm
+                {' · '}Geometric capacity: {IOT_TANK_CAPACITY_LITRES.toLocaleString()} litres
+              </small>
             </div>
             <div
               className="iot-height-scale"
@@ -1256,7 +1264,9 @@ function IotTelemetryDashboard({
                 : `Water height ${reading.waterLevel} centimeters on a ${IOT_TANK_FULL_HEIGHT_CM} centimeter scale`}
             >
               <div className="iot-height-scale-marks">
-                {[200, 150, 100, 50, 0].map((mark) => <span key={mark}>{mark}</span>)}
+                {Array.from({ length: 5 }, (_, index) => (
+                  <span key={index}>{Math.round(IOT_TANK_FULL_HEIGHT_CM * (1 - index / 4))}</span>
+                ))}
               </div>
               <div className="iot-height-scale-track">
                 <div
