@@ -64,6 +64,12 @@ export interface IotTelemetryPoint {
   refillIdleAt?: string | null;
 }
 
+export interface IotUptimePoint {
+  timestamp: string;
+  deviceId: string;
+  uptimeMs: number;
+}
+
 const ACCESS_TOKEN_KEY = 'authToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
 const USER_KEY = 'user';
@@ -537,6 +543,12 @@ export const apiService = {
       latestReading: IotTelemetryPoint | null;
       readings: IotTelemetryPoint[];
     }>('/water-tank/iot-readings', { params: { range, deviceId } }),
+  getIotUptimeReadings: (range: BlynkReadingsRange, deviceId?: string) =>
+    api.get<{
+      range: BlynkReadingsRange;
+      bucketMinutes: number;
+      readings: IotUptimePoint[];
+    }>('/water-tank/iot-uptime-readings', { params: { range, deviceId } }),
   getLatestIotTelemetry: (deviceId?: string) =>
     api.get<{
       devices: string[];

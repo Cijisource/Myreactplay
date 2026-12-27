@@ -2013,6 +2013,77 @@ app.get('/api/water-tank/iot-readings', verifyToken, requireRole(['admin', 'mana
   }
 });
 
+app.get('/api/water-tank/iot-uptime-readings', verifyToken, requireRole(['admin', 'manager', 'utilities_manager']), async (req: Request, res: Response) => {
+  const range = typeof req.query.range === 'string' ? req.query.range : '1d';
+  const rangeConfig = Object.prototype.hasOwnProperty.call(BLYNK_READING_RANGES, range)
+    ? BLYNK_READING_RANGES[range as keyof typeof BLYNK_READING_RANGES]
+    : undefined;
+  const deviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId.trim() : '';
+
+  if (!rangeConfig) {
+    return res.status(400).json({ error: 'Unsupported range. Choose one of the supported telemetry reading ranges.' });
+  }
+  if (deviceId.length > 100) {
+    return res.status(400).json({ error: 'Device ID must be 100 characters or fewer.' });
+  }
+
+  try {
+    const result = await getPool().request()
+      .input('range', sql.VarChar(16), range)
+      .input('bucketMinutes', sql.Int, rangeConfig.bucketMinutes)
+      .input('deviceId', sql.NVarChar(100), deviceId || null)
+      .query(`
+        DECLARE @endDate datetime2(7) = SYSUTCDATETIME();
+        DECLARE @startDate datetime2(7) = CASE @range
+          WHEN '1h' THEN DATEADD(HOUR, -1, @endDate)
+          WHEN '2h' THEN DATEADD(HOUR, -2, @endDate)
+          WHEN '3h' THEN DATEADD(HOUR, -3, @endDate)
+          WHEN '5h' THEN DATEADD(HOUR, -5, @endDate)
+          WHEN '6h' THEN DATEADD(HOUR, -6, @endDate)
+          WHEN '1d' THEN DATEADD(DAY, -1, @endDate)
+          WHEN '3d' THEN DATEADD(DAY, -3, @endDate)
+          WHEN '5d' THEN DATEADD(DAY, -5, @endDate)
+          WHEN '1week' THEN DATEADD(DAY, -7, @endDate)
+          WHEN '15days' THEN DATEADD(DAY, -15, @endDate)
+          WHEN '1month' THEN DATEADD(MONTH, -1, @endDate)
+          WHEN '3months' THEN DATEADD(MONTH, -3, @endDate)
+          WHEN '6months' THEN DATEADD(MONTH, -6, @endDate)
+        END;
+
+        ;WITH RankedReadings AS (
+          SELECT
+            DeviceDateTime AS timestamp,
+            DeviceId AS deviceId,
+            UptimeMs AS uptimeMs,
+            ROW_NUMBER() OVER (
+              PARTITION BY DeviceId,
+                DATEDIFF(MINUTE, CONVERT(datetime2, '20000101', 112), DeviceDateTime) / @bucketMinutes
+              ORDER BY DeviceTimestamp DESC, Id DESC
+            ) AS bucketRank
+          FROM dbo.DeviceTelemetry
+          WHERE DeviceDateTime >= @startDate
+            AND DeviceDateTime <= @endDate
+            AND UptimeMs IS NOT NULL
+            AND (@deviceId IS NULL OR DeviceId = @deviceId)
+        )
+        SELECT timestamp, deviceId, uptimeMs
+        FROM RankedReadings
+        WHERE bucketRank = 1
+        ORDER BY timestamp ASC, deviceId ASC
+      `);
+
+    res.json({
+      range,
+      bucketMinutes: rangeConfig.bucketMinutes,
+      readings: result.recordset,
+    });
+  } catch (error) {
+    console.error('Get IoT uptime history error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve IoT uptime history', details: errorMessage });
+  }
+});
+
 type ChatMediaUpload = Express.Multer.File;
 const CHAT_MESSAGE_PAGE_SIZE = 100;
 const CHAT_MESSAGE_INITIAL_PAGE_SIZE = 3;
