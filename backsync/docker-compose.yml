@@ -1,22 +1,22 @@
 services:
-  db:
-    image: postgres:16-alpine
-    container_name: blynk-db
-    restart: unless-stopped
-    cpus: 0.2
-    mem_limit: 100m
-    environment:
-      POSTGRES_DB: blynkdb
-      POSTGRES_USER: blynk
-      POSTGRES_PASSWORD: blynkpass
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+  # db:
+  #   image: postgres:16-alpine
+  #   container_name: blynk-db
+  #   restart: unless-stopped
+  #   cpus: 0.2
+  #   mem_limit: 100m
+  #   environment:
+  #     POSTGRES_DB: blynkdb
+  #     POSTGRES_USER: blynk
+  #     POSTGRES_PASSWORD: blynkpass
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
 
   app:
-    # build: .
-    image: 555cijaiz555/backsync:v1
+    build: .
+    image: 555cijaiz555/backsync:v2
     container_name: blynk-fetcher
     restart: unless-stopped
     cpus: 0.2
@@ -30,6 +30,13 @@ services:
       DB_USER: blynk
       DB_PASSWORD: blynkpass
       FETCH_INTERVAL_SECONDS: 60
+      MQTT_BROKER: w2cf1f11.aka.us-east-1.emqxsl.com
+      MQTT_PORT: 8883
+      MQTT_USERNAME: mansion
+      MQTT_PASSWORD: Myemqx@#123
+      MQTT_TOPIC: emqx/mansion/watertank/sintex
+      MQTT_TOPIC_2: emqx/mansion/watertank/mini
+      MQTT_CLIENT_ID: blynk-telemetry-fetcher
     env_file:
       - .env
     volumes:
@@ -44,8 +51,8 @@ services:
     restart: unless-stopped
     cpus: 0.2
     mem_limit: 100m
-    depends_on:
-      - db
+    # depends_on:
+    #   - db
     environment:
       DB_HOST: db
       DB_PORT: 5432
@@ -61,5 +68,5 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
-  postgres_data:
+  # postgres_data:
   app_config:

@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements-app.txt ./
 RUN pip install -r requirements-app.txt
 
-COPY app.py db.py ./
+COPY app.py db.py mqtt_subscriber.py ./
 COPY database ./database
 
 CMD ["python", "app.py"]
