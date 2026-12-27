@@ -9,6 +9,7 @@ import requests
 from dotenv import load_dotenv
 
 import db
+from mqtt_subscriber import start_subscribers, stop_subscribers
 
 load_dotenv()
 
@@ -251,18 +252,29 @@ def run_cycle(cfg: dict) -> None:
 
 def main() -> None:
     initialized_for = None
-    while True:
-        # Re-read the saved configuration every cycle so changes from the dashboard apply without a restart.
-        cfg = db.load_config()
-        try:
-            if initialized_for != cfg:
-                initialize_database(cfg)
-                initialized_for = cfg
-            run_cycle(cfg)
-        except Exception as exc:
-            logging.exception("Cycle skipped, database unavailable: %s", exc)
-        logging.info("Waiting %s seconds before next refresh", FETCH_INTERVAL_SECONDS)
-        time.sleep(FETCH_INTERVAL_SECONDS)
+    mqtt_clients = None
+    try:
+        while True:
+            # Re-read the saved configuration every cycle so changes from the dashboard apply without a restart.
+            cfg = db.load_config()
+            try:
+                if initialized_for != cfg:
+                    initialize_database(cfg)
+                    initialized_for = cfg
+                if mqtt_clients is None:
+                    try:
+                        mqtt_clients = start_subscribers()
+                    except Exception:
+                        logging.exception("Failed to start MQTT subscribers; will retry")
+                run_cycle(cfg)
+            except Exception as exc:
+                logging.exception("Application cycle failed: %s", exc)
+            logging.info("Waiting %s seconds before next refresh", FETCH_INTERVAL_SECONDS)
+            time.sleep(FETCH_INTERVAL_SECONDS)
+    except KeyboardInterrupt:
+        logging.info("Shutdown requested")
+    finally:
+        stop_subscribers(mqtt_clients or [])
 
 
 if __name__ == "__main__":

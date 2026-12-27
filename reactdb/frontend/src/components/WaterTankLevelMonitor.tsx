@@ -5,6 +5,7 @@ import {
   type BlynkReadingPoint,
   type BlynkReadingsRange,
   type IotTelemetryPoint,
+  type IotUptimePoint,
 } from '../api';
 import './WaterTankLevelMonitor.css';
 import './WaterTankMain.css';
@@ -74,8 +75,12 @@ const IOT_TELEMETRY_METRICS: { value: IotTelemetryMetric; label: string; unit: s
   { value: 'uptime', label: 'Uptime', unit: 'h' },
 ];
 
-const IOT_TANK_FULL_HEIGHT_CM = 200;
-const IOT_TANK_CAPACITY_LITRES = 2600;
+const IOT_TANK_LENGTH_CM = 225;
+const IOT_TANK_WIDTH_CM = 130;
+const IOT_TANK_FULL_HEIGHT_CM = 77;
+const IOT_TANK_SENSOR_HEIGHT_CM = 83;
+const IOT_TANK_CAPACITY_LITRES =
+  (IOT_TANK_LENGTH_CM * IOT_TANK_WIDTH_CM * IOT_TANK_FULL_HEIGHT_CM) / 1000;
 const IOT_TIMELINE_RANGE_MS: Record<BlynkReadingsRange, number> = {
   '1h': 60 * 60 * 1000,
   '2h': 2 * 60 * 60 * 1000,
@@ -936,40 +941,39 @@ function WifiSignalMeter({ value }: { value: number }) {
 
 function IotDeviceUptimeTimeline({
   readings,
-  latestReading,
   range,
   deviceId,
   loading,
   error,
   onRangeChange,
 }: {
-  readings: IotTelemetryPoint[];
-  latestReading: IotTelemetryPoint | null;
+  readings: IotUptimePoint[];
   range: BlynkReadingsRange;
   deviceId: string;
   loading: boolean;
   error: string | null;
   onRangeChange: (range: BlynkReadingsRange) => void;
 }) {
+  const [selectedEvent, setSelectedEvent] = useState<{
+    title: string;
+    time: string;
+    reason: string;
+    detail: string;
+  } | null>(null);
   const chart = { width: 1000, left: 150, right: 980, top: 28, rowHeight: 54 };
   const endTime = Date.now();
   const startTime = getIotTimelineStartTime(range, endTime);
-  const visibleReadings = [...readings, ...(latestReading ? [latestReading] : [])];
-  const uniqueReadings = Array.from(
-    new Map(visibleReadings.map((reading) => [`${reading.deviceId}:${reading.timestamp}`, reading])).values()
-  );
-  const pointsByDevice = uniqueReadings
+  const pointsByDevice = readings
     .filter((reading) => deviceId === 'all' || reading.deviceId === deviceId)
     .map((reading) => ({
       timestamp: new Date(reading.timestamp).getTime(),
       deviceId: reading.deviceId,
-      uptimeMs: reading.uptimeMs == null ? null : Number(reading.uptimeMs),
+      uptimeMs: Number(reading.uptimeMs),
     }))
     .filter((point): point is { timestamp: number; deviceId: string; uptimeMs: number } =>
       Number.isFinite(point.timestamp)
       && point.timestamp >= startTime
       && point.timestamp <= endTime
-      && point.uptimeMs !== null
       && Number.isFinite(point.uptimeMs)
       && point.uptimeMs >= 0
     )
@@ -1057,7 +1061,8 @@ function IotDeviceUptimeTimeline({
       <div className="iot-uptime-legend" aria-label="Timeline legend">
         <span><i className="is-running" /> Consecutive uptime reports</span>
         <span><i className="is-restart" /> Counter reset detected</span>
-        <p>Gaps indicate missing reports, not confirmed downtime.</p>
+        <span><i className="is-gap" /> Missing report gap</span>
+        <p>Tap a point or gap for its time. Gaps indicate missing reports, not confirmed downtime.</p>
       </div>
       <div className="iot-uptime-chart-scroll">
         <svg
@@ -1097,10 +1102,51 @@ function IotDeviceUptimeTimeline({
                 <line x1={chart.left + 8} y1={centerY} x2={chart.right - 8} y2={centerY} className="iot-uptime-track" />
                 {points.slice(1).map((point, index) => {
                   const previous = points[index];
-                  if (point.timestamp - previous.timestamp > IOT_TIMELINE_BUCKET_MS[range] * 1.5) {
-                    return null;
-                  }
+                  const gapMs = point.timestamp - previous.timestamp;
+                  const isGap = gapMs > IOT_TIMELINE_BUCKET_MS[range] * 1.5;
                   const restarted = point.uptimeMs < previous.uptimeMs;
+                  if (isGap) {
+                    const gapStart = new Date(previous.timestamp).toLocaleString();
+                    const gapEnd = new Date(point.timestamp).toLocaleString();
+                    const showGapDetails = () => setSelectedEvent({
+                      title: `Missing report gap · ${id}`,
+                      time: `${gapStart} to ${gapEnd}`,
+                      reason: 'Missing report',
+                      detail: `No uptime report for ${formatTelemetryUptime(gapMs)}. This does not confirm downtime.`,
+                    });
+                    return (
+                      <g
+                        key={`${point.timestamp}-gap`}
+                        className="iot-uptime-gap-target"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Missing report gap from ${gapStart} to ${gapEnd}`}
+                        onClick={showGapDetails}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            showGapDetails();
+                          }
+                        }}
+                      >
+                        <line
+                          x1={x(previous.timestamp)}
+                          y1={centerY}
+                          x2={x(point.timestamp)}
+                          y2={centerY}
+                          className="iot-uptime-segment is-gap"
+                        />
+                        <line
+                          x1={x(previous.timestamp)}
+                          y1={centerY}
+                          x2={x(point.timestamp)}
+                          y2={centerY}
+                          className="iot-uptime-gap-hit-area"
+                        />
+                        <title>{`Missing report gap · Last report: ${gapStart} · Next report: ${gapEnd} · Elapsed: ${formatTelemetryUptime(gapMs)}`}</title>
+                      </g>
+                    );
+                  }
                   return (
                     <line
                       key={`${point.timestamp}-segment`}
@@ -1114,19 +1160,41 @@ function IotDeviceUptimeTimeline({
                 })}
                 {points.map((point, index) => {
                   const restarted = index > 0 && point.uptimeMs < points[index - 1].uptimeMs;
+                  const timestamp = new Date(point.timestamp).toLocaleString();
+                  const showPointDetails = () => setSelectedEvent({
+                    title: `${restarted ? 'Counter reset' : 'Uptime report'} · ${id}`,
+                    time: timestamp,
+                    reason: restarted ? 'Counter reset' : 'Uptime report',
+                    detail: `Reported uptime: ${formatTelemetryUptime(point.uptimeMs)}`,
+                  });
                   return (
-                    <circle
+                    <g
                       key={`${point.timestamp}-point`}
-                      cx={x(point.timestamp)}
-                      cy={centerY}
-                      r={restarted ? 7 : 5}
-                      className={`iot-uptime-point${restarted ? ' is-restart' : ''}`}
+                      className="iot-uptime-point-target"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${restarted ? 'Counter reset' : 'Uptime report'} at ${timestamp}`}
+                      onClick={showPointDetails}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          showPointDetails();
+                        }
+                      }}
                     >
-                      <title>
-                        {new Date(point.timestamp).toLocaleString()} · uptime {formatTelemetryUptime(point.uptimeMs)}
-                        {restarted ? ' · counter reset detected' : ''}
-                      </title>
-                    </circle>
+                      <circle cx={x(point.timestamp)} cy={centerY} r="13" className="iot-uptime-point-hit-area" />
+                      <circle
+                        cx={x(point.timestamp)}
+                        cy={centerY}
+                        r={restarted ? 7 : 5}
+                        className={`iot-uptime-point${restarted ? ' is-restart' : ''}`}
+                      >
+                        <title>
+                          {timestamp} · uptime {formatTelemetryUptime(point.uptimeMs)}
+                          {restarted ? ' · counter reset detected' : ''}
+                        </title>
+                      </circle>
+                    </g>
                   );
                 })}
               </g>
@@ -1134,6 +1202,17 @@ function IotDeviceUptimeTimeline({
           })}
         </svg>
       </div>
+      {selectedEvent && (
+        <div className="iot-uptime-event-detail" role="status" aria-live="polite">
+          <div>
+            <strong>{selectedEvent.title}</strong>
+            <span><b>Reason:</b> {selectedEvent.reason}</span>
+            <time>{selectedEvent.time}</time>
+            <span>{selectedEvent.detail}</span>
+          </div>
+          <button type="button" onClick={() => setSelectedEvent(null)} aria-label="Close event details">×</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -1141,7 +1220,6 @@ function IotDeviceUptimeTimeline({
 function IotTelemetryDashboard({
   reading,
   timelineReadings,
-  timelineLatestReading,
   timelineRange,
   timelineLoading,
   timelineError,
@@ -1149,14 +1227,14 @@ function IotTelemetryDashboard({
   onTimelineRangeChange,
 }: {
   reading: IotTelemetryPoint | null;
-  timelineReadings: IotTelemetryPoint[];
-  timelineLatestReading: IotTelemetryPoint | null;
+  timelineReadings: IotUptimePoint[];
   timelineRange: BlynkReadingsRange;
   timelineLoading: boolean;
   timelineError: string | null;
   deviceId: string;
   onTimelineRangeChange: (range: BlynkReadingsRange) => void;
 }) {
+  const allDevicesSelected = deviceId === 'all';
   const reportedLevel = reading?.tankPercentage
     ?? (reading?.waterLevel == null ? null : (reading.waterLevel / IOT_TANK_FULL_HEIGHT_CM) * 100);
   const levelPercent = reportedLevel === null
@@ -1206,7 +1284,7 @@ function IotTelemetryDashboard({
 
   return (
     <>
-      <div className="iot-dashboard-grid">
+      <div className={`iot-dashboard-grid${allDevicesSelected ? ' is-tank-only' : ''}`}>
         <section className="iot-tank-card" aria-label="Overhead water tank level">
           <h3>Overhead Water Tank</h3>
           <div
@@ -1223,7 +1301,7 @@ function IotTelemetryDashboard({
           <p>Live-style tank visualization</p>
         </section>
 
-        <div className="iot-primary-metrics">
+        {!allDevicesSelected && <div className="iot-primary-metrics">
           <article className="iot-stat-card iot-available-card">
             <div className="iot-available-value">
               <span>Available Water</span>
@@ -1246,7 +1324,11 @@ function IotTelemetryDashboard({
             <div className="iot-height-value">
               <span>Water Height</span>
               <strong>{reading?.waterLevel == null ? '—' : `${reading.waterLevel.toLocaleString()} cm`}</strong>
-              <small>Full height: {IOT_TANK_FULL_HEIGHT_CM} cm</small>
+              <small>Tank height: {IOT_TANK_FULL_HEIGHT_CM} cm · Sensor height: {IOT_TANK_SENSOR_HEIGHT_CM} cm</small>
+              <small>
+                Dimensions: {IOT_TANK_LENGTH_CM} × {IOT_TANK_WIDTH_CM} × {IOT_TANK_FULL_HEIGHT_CM} cm
+                {' · '}Geometric capacity: {IOT_TANK_CAPACITY_LITRES.toLocaleString()} litres
+              </small>
             </div>
             <div
               className="iot-height-scale"
@@ -1256,7 +1338,9 @@ function IotTelemetryDashboard({
                 : `Water height ${reading.waterLevel} centimeters on a ${IOT_TANK_FULL_HEIGHT_CM} centimeter scale`}
             >
               <div className="iot-height-scale-marks">
-                {[200, 150, 100, 50, 0].map((mark) => <span key={mark}>{mark}</span>)}
+                {Array.from({ length: 5 }, (_, index) => (
+                  <span key={index}>{Math.round(IOT_TANK_FULL_HEIGHT_CM * (1 - index / 4))}</span>
+                ))}
               </div>
               <div className="iot-height-scale-track">
                 <div
@@ -1291,20 +1375,21 @@ function IotTelemetryDashboard({
               </div>
             </div>
           </article>
-        </div>
+        </div>}
       </div>
 
-      <IotDeviceUptimeTimeline
-        readings={timelineReadings}
-        latestReading={timelineLatestReading}
-        range={timelineRange}
-        deviceId={deviceId}
-        loading={timelineLoading}
-        error={timelineError}
-        onRangeChange={onTimelineRangeChange}
-      />
+      {!allDevicesSelected && (
+        <IotDeviceUptimeTimeline
+          readings={timelineReadings}
+          range={timelineRange}
+          deviceId={deviceId}
+          loading={timelineLoading}
+          error={timelineError}
+          onRangeChange={onTimelineRangeChange}
+        />
+      )}
 
-      <div className="iot-secondary-metrics">
+      {!allDevicesSelected && <div className="iot-secondary-metrics">
         <article className="iot-stat-card iot-wifi-card">
           {wifiValue === null ? (
             <div className="iot-wifi-empty">
@@ -1326,7 +1411,7 @@ function IotTelemetryDashboard({
           <strong>{reading ? 'Recorded' : 'No data'}</strong>
           <small>{reading ? 'Latest device time shown above' : 'No device readings received'}</small>
         </article>
-      </div>
+      </div>}
     </>
   );
 }
@@ -1629,12 +1714,11 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   const [blynkHistoryLoading, setBlynkHistoryLoading] = useState(true);
   const [blynkHistoryError, setBlynkHistoryError] = useState<string | null>(null);
   const [blynkHistoryRefresh, setBlynkHistoryRefresh] = useState(0);
-  const [iotHistoryRange, setIotHistoryRange] = useState<BlynkReadingsRange>('1d');
+  const [iotHistoryRange, setIotHistoryRange] = useState<BlynkReadingsRange>('3h');
   const [iotHistory, setIotHistory] = useState<IotTelemetryPoint[]>([]);
   const [iotHistoryLatestReading, setIotHistoryLatestReading] = useState<IotTelemetryPoint | null>(null);
   const [iotTimelineRange, setIotTimelineRange] = useState<BlynkReadingsRange>('1d');
-  const [iotTimelineReadings, setIotTimelineReadings] = useState<IotTelemetryPoint[]>([]);
-  const [iotTimelineLatestReading, setIotTimelineLatestReading] = useState<IotTelemetryPoint | null>(null);
+  const [iotTimelineReadings, setIotTimelineReadings] = useState<IotUptimePoint[]>([]);
   const [iotTimelineLoading, setIotTimelineLoading] = useState(false);
   const [iotTimelineError, setIotTimelineError] = useState<string | null>(null);
   const [iotLatestReading, setIotLatestReading] = useState<IotTelemetryPoint | null>(null);
@@ -1645,6 +1729,49 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   const [iotHistoryLoading, setIotHistoryLoading] = useState(false);
   const [iotHistoryError, setIotHistoryError] = useState<string | null>(null);
   const [iotHistoryRefresh, setIotHistoryRefresh] = useState(0);
+  const iotReadingsRequestQueue = useRef<Promise<void>>(Promise.resolve());
+  const iotReadingsRequests = useRef(
+    new Map<string, ReturnType<typeof apiService.getIotTelemetryReadings>>()
+  );
+  const iotUptimeRequests = useRef(
+    new Map<string, ReturnType<typeof apiService.getIotUptimeReadings>>()
+  );
+
+  const enqueueIotRequest = <T,>(request: () => Promise<T>): Promise<T> => {
+    const queuedRequest = iotReadingsRequestQueue.current.then(request);
+    iotReadingsRequestQueue.current = queuedRequest.then(() => undefined, () => undefined);
+    return queuedRequest;
+  };
+
+  const getQueuedIotReadings = (range: BlynkReadingsRange, deviceId?: string) => {
+    const requestKey = `${range}:${deviceId ?? ''}`;
+    const existingRequest = iotReadingsRequests.current.get(requestKey);
+    if (existingRequest) {
+      return existingRequest;
+    }
+
+    const request = enqueueIotRequest(() => apiService.getIotTelemetryReadings(range, deviceId));
+    const sharedRequest = request.finally(() => {
+      iotReadingsRequests.current.delete(requestKey);
+    });
+    iotReadingsRequests.current.set(requestKey, sharedRequest);
+    return sharedRequest;
+  };
+
+  const getQueuedIotUptimeReadings = (range: BlynkReadingsRange, deviceId?: string) => {
+    const requestKey = `${range}:${deviceId ?? ''}`;
+    const existingRequest = iotUptimeRequests.current.get(requestKey);
+    if (existingRequest) {
+      return existingRequest;
+    }
+
+    const request = enqueueIotRequest(() => apiService.getIotUptimeReadings(range, deviceId));
+    const sharedRequest = request.finally(() => {
+      iotUptimeRequests.current.delete(requestKey);
+    });
+    iotUptimeRequests.current.set(requestKey, sharedRequest);
+    return sharedRequest;
+  };
 
   const chartMaxValue = Math.max(
     1,
@@ -1768,15 +1895,17 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   }, [activeTab, blynkHistoryRange, blynkHistoryRefresh]);
 
   useEffect(() => {
-    if (activeTab !== 'iot') {
+    if (activeTab !== 'iot' || iotDeviceId === 'all') {
+      setIotHistoryLoading(false);
       return;
     }
 
     let active = true;
+    const selectedDeviceId = iotDeviceId === 'all' ? undefined : iotDeviceId;
     setIotHistoryLoading(true);
     setIotHistoryError(null);
 
-    apiService.getIotTelemetryReadings(iotHistoryRange, iotDeviceId === 'all' ? undefined : iotDeviceId)
+    getQueuedIotReadings(iotHistoryRange, selectedDeviceId)
       .then(({ data }) => {
         if (active) {
           setIotHistory(data.readings);
@@ -1810,14 +1939,14 @@ export default function WaterTankLevelMonitor(): JSX.Element {
     }
 
     let active = true;
+    const selectedDeviceId = iotDeviceId === 'all' ? undefined : iotDeviceId;
     setIotTimelineLoading(true);
     setIotTimelineError(null);
 
-    apiService.getIotTelemetryReadings(iotTimelineRange, iotDeviceId === 'all' ? undefined : iotDeviceId)
+    getQueuedIotUptimeReadings(iotTimelineRange, selectedDeviceId)
       .then(({ data }) => {
         if (active) {
           setIotTimelineReadings(data.readings);
-          setIotTimelineLatestReading(data.latestReading);
         }
       })
       .catch((loadError: unknown) => {
@@ -1971,7 +2100,6 @@ export default function WaterTankLevelMonitor(): JSX.Element {
           <IotTelemetryDashboard
             reading={iotLatestReading}
             timelineReadings={iotTimelineReadings}
-            timelineLatestReading={iotTimelineLatestReading}
             timelineRange={iotTimelineRange}
             timelineLoading={iotTimelineLoading}
             timelineError={iotTimelineError}
@@ -1979,7 +2107,8 @@ export default function WaterTankLevelMonitor(): JSX.Element {
             onTimelineRangeChange={setIotTimelineRange}
           />
 
-          <section className="iot-history-panel" aria-label="Historical IoT telemetry">
+          {iotDeviceId !== 'all' && (
+            <section className="iot-history-panel" aria-label="Historical IoT telemetry">
             <div className="iot-history-heading">
               <div>
                 <span className="main-tank-global-eyebrow">Historical sensor data</span>
@@ -2033,7 +2162,8 @@ export default function WaterTankLevelMonitor(): JSX.Element {
                 metric={iotMetric}
               />
             )}
-          </section>
+            </section>
+          )}
         </section>
       )}
 

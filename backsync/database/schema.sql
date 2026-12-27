@@ -43,5 +43,19 @@ CREATE TABLE IF NOT EXISTS blynk_job_status (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS devicetelemetry (
+    "Id" BIGSERIAL PRIMARY KEY,
+    "DeviceId" VARCHAR(100) NOT NULL,
+    "DeviceTimestamp" BIGINT,
+    "DeviceDateTime" TIMESTAMPTZ,
+    "UptimeMs" BIGINT,
+    "WifiSignal" DOUBLE PRECISION,
+    "WaterLevel" DOUBLE PRECISION,
+    "TankPercentage" DOUBLE PRECISION,
+    "AvailableLitres" DOUBLE PRECISION,
+    "RefillStatus" VARCHAR(50),
+    "ReceivedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_blynk_readings_device_pin_time
     ON blynk_readings (device_id, pin_name, fetched_at DESC);

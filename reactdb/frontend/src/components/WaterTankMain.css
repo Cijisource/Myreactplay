@@ -902,6 +902,20 @@
   gap: 18px;
 }
 
+.iot-dashboard-grid.is-tank-only {
+  grid-template-columns: minmax(0, 720px);
+  justify-content: center;
+}
+
+.iot-dashboard-grid.is-tank-only .iot-tank-card {
+  min-height: 480px;
+}
+
+.iot-dashboard-grid.is-tank-only .iot-tank-vessel {
+  width: min(250px, 60vw);
+  height: 340px;
+}
+
 .iot-tank-card,
 .iot-stat-card {
   box-sizing: border-box;
@@ -1549,6 +1563,14 @@
   background: #f97316;
 }
 
+.iot-uptime-legend i.is-gap {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed #64748b;
+  border-radius: 0;
+  background: transparent;
+}
+
 .iot-uptime-legend p {
   margin: 0 0 0 auto;
   color: #748198;
@@ -1600,6 +1622,75 @@
 .iot-uptime-segment.is-restart {
   stroke: #ea580c;
   stroke-dasharray: 3 4;
+}
+
+.iot-uptime-segment.is-gap {
+  stroke: #64748b;
+  stroke-width: 3;
+  stroke-dasharray: 5 5;
+}
+
+.iot-uptime-gap-target,
+.iot-uptime-point-target {
+  cursor: pointer;
+  outline: none;
+}
+
+.iot-uptime-gap-hit-area {
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+
+.iot-uptime-point-hit-area {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.iot-uptime-point-target:focus-visible .iot-uptime-point {
+  stroke: #1d4ed8;
+  stroke-width: 3;
+}
+
+.iot-uptime-event-detail {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #c9d9ec;
+  border-radius: 12px;
+  background: #f7faff;
+  color: #43566f;
+}
+
+.iot-uptime-event-detail > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.iot-uptime-event-detail strong {
+  color: #17365c;
+  font-size: 13px;
+}
+
+.iot-uptime-event-detail time,
+.iot-uptime-event-detail span {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.iot-uptime-event-detail button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #52657d;
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
 }
 
 .iot-uptime-point {
@@ -1676,6 +1767,14 @@
 
   .iot-tank-card {
     min-height: 470px;
+  }
+
+  .iot-dashboard-grid.is-tank-only .iot-tank-card {
+    min-height: 440px;
+  }
+
+  .iot-dashboard-grid.is-tank-only .iot-tank-vessel {
+    height: 300px;
   }
 
   .iot-primary-metrics {

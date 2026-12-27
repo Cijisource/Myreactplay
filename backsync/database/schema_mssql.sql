@@ -51,6 +51,28 @@ CREATE TABLE dbo.blynk_job_status (
 );
 GO
 
+IF OBJECT_ID(N'dbo.devicetelemetry', N'U') IS NULL
+CREATE TABLE dbo.devicetelemetry (
+    [Id] BIGINT IDENTITY(1,1) PRIMARY KEY,
+    [DeviceId] NVARCHAR(100) NOT NULL,
+    [DeviceTimestamp] BIGINT NOT NULL,
+    [DeviceDateTime] AS (
+        DATEADD(
+            SECOND,
+            CONVERT(INT, [DeviceTimestamp] % 86400),
+            DATEADD(DAY, CONVERT(INT, [DeviceTimestamp] / 86400), CONVERT(DATETIME2, '19700101', 112))
+        )
+    ),
+    [UptimeMs] BIGINT NULL,
+    [WifiSignal] TINYINT NULL,
+    [WaterLevel] DECIMAL(10,2) NULL,
+    [TankPercentage] DECIMAL(5,2) NULL,
+    [AvailableLitres] INT NULL,
+    [RefillStatus] NVARCHAR(30) NULL,
+    [ReceivedAt] DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_blynk_readings_device_pin_time')
 CREATE INDEX idx_blynk_readings_device_pin_time
     ON dbo.blynk_readings (device_id, pin_name, fetched_at DESC);

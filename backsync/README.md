@@ -23,7 +23,7 @@ Polls two Blynk devices every 10 minutes, stores the readings in a database (Pos
 | Service | Container | Purpose |
 |---|---|---|
 | `db` | `blynk-db` | PostgreSQL 16, the default storage |
-| `app` | `blynk-fetcher` | Python job that fetches the Blynk pins every `FETCH_INTERVAL_SECONDS` (600 s) |
+| `app` | `blynk-fetcher` | Python job that fetches Blynk pins and concurrently subscribes to MQTT telemetry |
 | `dashboard` | `blynk-dashboard` | Streamlit UI on port 8501 |
 
 The fetcher and the dashboard share an `app_config` volume mounted at `/data`. It holds the database settings saved from the Configuration screen.
@@ -32,7 +32,8 @@ The fetcher and the dashboard share an `app_config` volume mounted at `/data`. I
 
 | File | Purpose |
 |---|---|
-| `app.py` | Fetch loop, job status tracking, portable upserts for both databases |
+| `app.py` | Blynk fetch loop, job status tracking, and MQTT subscriber startup |
+| `mqtt_subscriber.py` | Concurrent MQTT subscribers and telemetry persistence |
 | `db.py` | Connection factory, saved/env configuration, backend selection |
 | `streamlit_app.py` | Dashboard, Configuration screen and Logs screen |
 | `database/schema.sql` | PostgreSQL schema (`IF NOT EXISTS`) |
@@ -71,6 +72,8 @@ Storage Level is assumed to be reported in feet by V9 and V14, and is used witho
 ## Fetcher
 
 - Runs a cycle every `FETCH_INTERVAL_SECONDS`, calling each device's Blynk URL and storing one row per pin.
+- Starts independent MQTT clients for the Sintex and mini tank topics; each client stores incoming telemetry as it arrives.
+- Maps MQTT JSON fields `d`, `t`, `u`, `s`, `w`, `p`, `l`, and `r` to the corresponding `devicetelemetry` columns. `DeviceDateTime` is derived from the Unix timestamp in `t`; `ReceivedAt` is the UTC receive time.
 - Records job state in `blynk_job_status`: `running` at the start, then `success` or `error` with the error message.
 - Re-reads the saved database configuration at the start of every cycle. Changes made on the Configuration screen apply without a restart.
 - Creates the tables on first connection to a database (`IF NOT EXISTS` semantics).
@@ -85,6 +88,7 @@ Storage Level is assumed to be reported in feet by V9 and V14, and is used witho
 | `blynk_pins` | Pins per device |
 | `blynk_readings` | Timestamped values (numeric, raw, payload) |
 | `blynk_job_status` | Job state (running / success / error), last success, last error and message |
+| `devicetelemetry` | MQTT device id, device timestamp, uptime, signal, tank readings, refill status, and receive time |
 
 ## Dashboard
 
@@ -140,6 +144,13 @@ Shows the logs of every container on the Docker host, or one you select.
 | `DB_USER` | `blynk` | Database user |
 | `DB_PASSWORD` | `blynkpass` | Database password |
 | `FETCH_INTERVAL_SECONDS` | `600` | Fetch interval, also used for the countdown and health maths |
+| `MQTT_BROKER` | — | MQTT broker hostname |
+| `MQTT_PORT` | `1883` | MQTT broker port |
+| `MQTT_TLS` | inferred from port `8883` | Enable or disable TLS (`true` / `false`) |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | — | Optional broker credentials |
+| `MQTT_CLIENT_ID` | `backsync-telemetry` | Base client ID (separate suffixes are used for each topic) |
+| `MQTT_TOPIC` | `emqx/mansion/watertank/sintex` | Sintex telemetry topic |
+| `MQTT_TOPIC_2` | `emqx/mansion/watertank/mini` | Mini tank telemetry topic |
 | `DB_CONFIG_PATH` | `/data/db_config.json` | Where the saved configuration lives |
 | `BLYNK_DEVICE_{1,2}_NAME` | Sintex Tank / Main Tank | Device label |
 | `BLYNK_DEVICE_{1,2}_TOKEN` | see `.env.example` | Blynk token |
