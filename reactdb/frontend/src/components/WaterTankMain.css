@@ -903,17 +903,21 @@
 }
 
 .iot-dashboard-grid.is-tank-only {
-  grid-template-columns: minmax(0, 720px);
-  justify-content: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 }
 
 .iot-dashboard-grid.is-tank-only .iot-tank-card {
-  min-height: 480px;
+  min-height: 420px;
 }
 
 .iot-dashboard-grid.is-tank-only .iot-tank-vessel {
-  width: min(250px, 60vw);
-  height: 340px;
+  width: min(210px, 60vw);
+  height: 260px;
+}
+
+.iot-tank-empty {
+  color: #647995;
+  text-align: center;
 }
 
 .iot-tank-card,
@@ -1004,6 +1008,124 @@
   color: #647995;
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 15px;
+  text-align: center;
+}
+
+.iot-config-button,
+.iot-config-save,
+.iot-config-cancel,
+.iot-config-remove,
+.iot-config-close {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #cbd8e8;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f3f72;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.iot-config-button {
+  margin-top: 14px;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.iot-config-save {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.iot-config-remove {
+  margin-right: auto;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.iot-config-button:disabled,
+.iot-config-save:disabled,
+.iot-config-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.iot-tank-config-form {
+  margin: 0 0 22px;
+  padding: 22px;
+  border: 1px solid #dce6f2;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.iot-tank-config-heading,
+.iot-tank-config-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.iot-tank-config-heading h3 {
+  margin: 4px 0;
+  color: #102b4f;
+}
+
+.iot-tank-config-heading p {
+  margin: 4px 0 0;
+  color: #647995;
+}
+
+.iot-config-close {
+  min-width: 40px;
+  padding: 4px;
+  font-size: 24px;
+}
+
+.iot-tank-config-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.iot-tank-config-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #29415e;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.iot-tank-config-fields input,
+.iot-tank-config-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cbd8e8;
+  border-radius: 8px;
+  background: #fff;
+  color: #102b4f;
+  font: inherit;
+}
+
+.iot-tank-config-fields small {
+  color: #647995;
+  font-weight: 400;
+}
+
+.iot-tank-config-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.iot-tank-config-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .iot-primary-metrics {
@@ -1770,11 +1892,11 @@
   }
 
   .iot-dashboard-grid.is-tank-only .iot-tank-card {
-    min-height: 440px;
+    min-height: 390px;
   }
 
   .iot-dashboard-grid.is-tank-only .iot-tank-vessel {
-    height: 300px;
+    height: 240px;
   }
 
   .iot-primary-metrics {
@@ -1840,6 +1962,20 @@
 
   .iot-device-select-row select {
     width: 100%;
+  }
+
+  .iot-tank-config-form {
+    padding: 16px;
+  }
+
+  .iot-tank-config-heading,
+  .iot-tank-config-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .iot-tank-config-actions .iot-config-remove {
+    margin-right: 0;
   }
 
   .iot-primary-metrics,

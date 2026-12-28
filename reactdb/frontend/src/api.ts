@@ -70,6 +70,20 @@ export interface IotUptimePoint {
   uptimeMs: number;
 }
 
+export type IotTankShape = 'rectangular' | 'cylindrical';
+
+export interface IotDeviceTankConfig {
+  deviceId: string;
+  displayName: string;
+  tankShape: IotTankShape;
+  lengthCm: number | null;
+  widthCm: number | null;
+  heightCm: number;
+  diameterCm: number | null;
+  sensorHeightCm: number | null;
+  capacityLitres: number | null;
+}
+
 const ACCESS_TOKEN_KEY = 'authToken';
 const REFRESH_TOKEN_KEY = 'refreshToken';
 const USER_KEY = 'user';
@@ -541,6 +555,7 @@ export const apiService = {
       bucketMinutes: number;
       devices: string[];
       latestReading: IotTelemetryPoint | null;
+      latestReadings: IotTelemetryPoint[];
       readings: IotTelemetryPoint[];
     }>('/water-tank/iot-readings', { params: { range, deviceId } }),
   getIotUptimeReadings: (range: BlynkReadingsRange, deviceId?: string) =>
@@ -553,7 +568,17 @@ export const apiService = {
     api.get<{
       devices: string[];
       latestReading: IotTelemetryPoint | null;
+      latestReadings: IotTelemetryPoint[];
     }>('/water-tank/iot-readings', { params: { range: '1d', deviceId, latestOnly: true } }),
+  getIotDeviceTankConfigs: () =>
+    api.get<IotDeviceTankConfig[]>('/water-tank/device-tanks'),
+  saveIotDeviceTankConfig: (config: IotDeviceTankConfig) =>
+    api.put<IotDeviceTankConfig>(
+      `/water-tank/device-tanks/${encodeURIComponent(config.deviceId)}`,
+      config
+    ),
+  deleteIotDeviceTankConfig: (deviceId: string) =>
+    api.delete(`/water-tank/device-tanks/${encodeURIComponent(deviceId)}`),
   // Chat APIs
   getChatMessages: (params?: { beforeCreatedAt?: string; beforeId?: number }) =>
     api.get('/chat/messages', { params }),

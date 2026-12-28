@@ -78,6 +78,18 @@ Request body:
 | `GET` | `/complaints/test-upload` | No | Verify complaint upload storage |
 | `POST` | `/debug/test-blob-delete` | No | Azure blob delete test endpoint |
 
+## IoT Tank Configuration
+
+Run `database_scripts/16_iot_device_tank_config.sql` against the mansion database before using tank mappings.
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/water-tank/device-tanks` | Admin, Manager, Utilities Manager | List per-device tank mappings |
+| `PUT` | `/water-tank/device-tanks/{deviceId}` | Admin | Create or update a device's tank mapping |
+| `DELETE` | `/water-tank/device-tanks/{deviceId}` | Admin | Remove a mapping and restore default tank dimensions |
+
+Configuration includes a display name, rectangular or cylindrical shape, dimensions, tank height, optional sensor mounting height, and optional capacity override. If capacity is omitted, it is calculated from the configured shape and dimensions. IoT water-level readings are interpreted as water depth measured from the tank bottom.
+
 ## Rooms
 
 | Method | Endpoint | Auth | Purpose |
