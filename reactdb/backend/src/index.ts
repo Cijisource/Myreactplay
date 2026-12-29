@@ -2966,14 +2966,6 @@ app.get('/api/occupancy/links', verifyToken, requireRole(['admin', 'manager', 'a
            ORDER BY RentReceivedOn DESC),
           0) AS FLOAT), 0) as currentRentReceived,
         ISNULL(CAST(COALESCE(
-          (SELECT TOP 1 CAST(RentBalance AS FLOAT) 
-           FROM RentalCollection 
-           WHERE OccupancyId = o.Id 
-           AND YEAR(RentReceivedOn) = YEAR(GETDATE())
-           AND MONTH(RentReceivedOn) = MONTH(GETDATE())
-           ORDER BY RentReceivedOn DESC),
-          0) AS FLOAT), 0) as currentPendingPayment,
-        ISNULL(CAST(COALESCE(
           (SELECT TOP 1 RentReceivedOn 
            FROM RentalCollection 
            WHERE OccupancyId = o.Id 
@@ -3032,6 +3024,7 @@ app.get('/api/rooms/occupancy', async (req: Request, res: Response) => {
         t.Phone as tenantPhone,
         o.CheckInDate as checkInDate,
         o.CheckOutDate as checkOutDate,
+        ISNULL(CAST(o.DepositReceived AS FLOAT), 0) as advancePaid,
         (
           SELECT TOP 1 CAST(oHistory.CheckOutDate AS NVARCHAR(10))
           FROM Occupancy oHistory
@@ -3040,6 +3033,15 @@ app.get('/api/rooms/occupancy', async (req: Request, res: Response) => {
             AND CAST(oHistory.CheckOutDate AS DATE) <= CAST(GETDATE() AS DATE)
           ORDER BY CAST(oHistory.CheckOutDate AS DATE) DESC, oHistory.Id DESC
         ) as lastCheckOutDate,
+        (
+          SELECT TOP 1 LTRIM(RTRIM(tHistory.Name))
+          FROM Occupancy oHistory
+          INNER JOIN Tenant tHistory ON oHistory.TenantId = tHistory.Id
+          WHERE oHistory.RoomId = rd.Id
+            AND oHistory.CheckOutDate IS NOT NULL
+            AND CAST(oHistory.CheckOutDate AS DATE) <= CAST(GETDATE() AS DATE)
+          ORDER BY CAST(oHistory.CheckOutDate AS DATE) DESC, oHistory.Id DESC
+        ) as lastTenantName,
         ISNULL(CAST(COALESCE(
           (SELECT TOP 1 CAST(RentReceived AS FLOAT) 
            FROM RentalCollection 
@@ -3207,6 +3209,14 @@ app.get('/api/tenants/with-occupancy', async (req: Request, res: Response) => {
            AND MONTH(RentReceivedOn) = MONTH(GETDATE())
            ORDER BY RentReceivedOn DESC),
           0) AS FLOAT), 0) as currentRentReceived,
+        ISNULL(CAST(COALESCE(
+           (SELECT TOP 1 CAST(RentBalance AS FLOAT)
+            FROM RentalCollection
+            WHERE OccupancyId = o.Id
+            AND YEAR(RentReceivedOn) = YEAR(GETDATE())
+            AND MONTH(RentReceivedOn) = MONTH(GETDATE())
+            ORDER BY RentReceivedOn DESC),
+           0) AS FLOAT), 0) as currentPendingPayment,
         ISNULL(CAST(COALESCE(
           (SELECT TOP 1 RentReceivedOn 
            FROM RentalCollection 
