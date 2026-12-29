@@ -6437,7 +6437,9 @@
   gap: 10px;
 }
 
-.transactions-container .form-container input {
+.transactions-container .form-container input,
+.transactions-container .form-container select,
+.transactions-container .form-container textarea {
   min-height: 42px;
   width: 100%;
   box-sizing: border-box;
@@ -6450,10 +6452,131 @@
   font-size: 12px;
 }
 
-.transactions-container .form-container input:focus {
+.transactions-container .form-container input:focus,
+.transactions-container .form-container select:focus,
+.transactions-container .form-container textarea:focus {
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
   outline: none;
+}
+
+.transactions-container .form-container textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.transactions-container .transaction-amount-field {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+}
+
+.transactions-container .transaction-amount-field > input {
+  min-width: 0;
+}
+
+.transactions-container .transaction-calculator-trigger {
+  min-width: 54px;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.transactions-container .transaction-calculator-trigger:hover {
+  background: #dbeafe;
+}
+
+.transactions-container .transaction-calculator {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(280px, calc(100vw - 56px));
+  padding: 12px;
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+}
+
+.transactions-container .transaction-calculator-display {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.transactions-container .transaction-calculator-error {
+  margin: 0 0 8px;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.transactions-container .transaction-calculator-keys {
+  display: grid;
+  gap: 6px;
+}
+
+.transactions-container .transaction-calculator-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.transactions-container .transaction-calculator-row button {
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.transactions-container .transaction-calculator-row button:hover {
+  background: #f1f5f9;
+}
+
+.transactions-container .transaction-calculator-row button.operator {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.transactions-container .transaction-calculator-row button.clear {
+  grid-column: span 2;
+  color: #b91c1c;
+}
+
+.transactions-container .transaction-calculator-row button.equals {
+  grid-column: span 2;
+  border-color: #1d4ed8;
+  background: #2563eb;
+  color: #ffffff;
 }
 
 .transactions-container .form-container .form-buttons {
@@ -6635,6 +6758,36 @@
   color: #1e3a8a;
   font-size: 14px;
   font-weight: 700;
+}
+
+.transactions-container .transaction-description-value {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: 8px;
+  vertical-align: middle;
+}
+
+.transactions-container .transaction-description-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.transactions-container .transaction-type-row-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.transactions-container .transaction-type-row-icon.income {
+  color: #15803d;
+}
+
+.transactions-container .transaction-type-row-icon.expense {
+  color: #b91c1c;
+}
+
+.transactions-container .transaction-type-row-icon.salary {
+  color: #b45309;
 }
 
 .transactions-container .transaction-list-table tbody td[data-label="Date"] {
@@ -6821,9 +6974,14 @@
   .transactions-container .transaction-description-value {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
+    justify-content: flex-end;
     text-align: right;
     white-space: normal;
+  }
+
+  .transactions-container .transaction-description-text {
+    flex: 1;
+    text-align: right;
   }
 
   .transactions-container .transaction-list-table tbody td[data-label="Date"],

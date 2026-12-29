@@ -46,6 +46,61 @@ interface ExpensePieSlice {
 
 const EXPENSE_PIE_COLORS = ['#0f766e', '#2563eb', '#dc2626', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04'];
 
+const evaluateCalculatorExpression = (expression: string): number => {
+  const tokens = expression.match(/(?:\d+\.?\d*|\.\d+|[+\-*/])/g) || [];
+  if (!tokens.length || tokens.join('') !== expression) {
+    throw new Error('Enter a valid calculation.');
+  }
+
+  let position = 0;
+  const parseFactor = (): number => {
+    let sign = 1;
+    while (tokens[position] === '+' || tokens[position] === '-') {
+      if (tokens[position] === '-') sign *= -1;
+      position += 1;
+    }
+
+    const token = tokens[position];
+    if (!token || !/^(?:\d+\.?\d*|\.\d+)$/.test(token)) {
+      throw new Error('Enter a valid calculation.');
+    }
+
+    position += 1;
+    return sign * Number(token);
+  };
+
+  const parseTerm = (): number => {
+    let value = parseFactor();
+    while (tokens[position] === '*' || tokens[position] === '/') {
+      const operator = tokens[position];
+      position += 1;
+      const nextValue = parseFactor();
+      if (operator === '/' && nextValue === 0) {
+        throw new Error('Cannot divide by zero.');
+      }
+      value = operator === '*' ? value * nextValue : value / nextValue;
+    }
+    return value;
+  };
+
+  const parseExpression = (): number => {
+    let value = parseTerm();
+    while (tokens[position] === '+' || tokens[position] === '-') {
+      const operator = tokens[position];
+      position += 1;
+      const nextValue = parseTerm();
+      value = operator === '+' ? value + nextValue : value - nextValue;
+    }
+    return value;
+  };
+
+  const result = parseExpression();
+  if (position !== tokens.length || !Number.isFinite(result)) {
+    throw new Error('Enter a valid calculation.');
+  }
+  return result;
+};
+
 export default function TransactionManagement({
   incomeOnly = false,
   preselectedRoomNumber = null,
@@ -60,7 +115,10 @@ export default function TransactionManagement({
   const [showForm, setShowForm] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const formContainerRef = useRef<HTMLDivElement>(null);
-  const descriptionInputRef = useRef<HTMLInputElement>(null);
+  const descriptionInputRef = useRef<HTMLTextAreaElement>(null);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [calculatorExpression, setCalculatorExpression] = useState('');
+  const [calculatorError, setCalculatorError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date-desc' | 'amount-desc' | 'amount-asc'>('date-desc');
@@ -151,18 +209,6 @@ export default function TransactionManagement({
     occupancyId: ''
   });
 
-  const getSuggestedDescription = (transactionTypeId: number): string => {
-    if (!transactionTypeId) {
-      return '';
-    }
-
-    const matchingTransaction = [...transactions]
-      .filter((transaction) => transaction.transactionTypeId === transactionTypeId && transaction.description?.trim())
-      .sort((left, right) => new Date(right.transactionDate).getTime() - new Date(left.transactionDate).getTime())[0];
-
-    return matchingTransaction?.description?.trim() || '';
-  };
-
   // Fetch transactions
   const fetchTransactions = async () => {
     try {
@@ -202,6 +248,8 @@ export default function TransactionManagement({
     if (showForm) {
       formContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       descriptionInputRef.current?.focus({ preventScroll: true });
+    } else {
+      setCalculatorOpen(false);
     }
   }, [showForm, editingTransaction]);
 
@@ -269,6 +317,24 @@ export default function TransactionManagement({
       occupancyId: transaction.occupancyId?.toString() || ''
     });
     setShowForm(true);
+  };
+
+  const handleCalculatorKey = (key: string) => {
+    setCalculatorError(null);
+    setCalculatorExpression((current) => key === 'clear' ? '' : key === 'backspace' ? current.slice(0, -1) : `${current}${key}`);
+  };
+
+  const handleCalculatorEquals = () => {
+    try {
+      const result = evaluateCalculatorExpression(calculatorExpression);
+      const roundedAmount = Number(result.toFixed(2));
+      setFormData((current) => ({ ...current, amount: roundedAmount }));
+      setCalculatorExpression(String(roundedAmount));
+      setCalculatorError(null);
+      setCalculatorOpen(false);
+    } catch (error) {
+      setCalculatorError(error instanceof Error ? error.message : 'Unable to calculate this expression.');
+    }
   };
 
   // Filter and sort transactions
@@ -343,6 +409,63 @@ export default function TransactionManagement({
     }
 
     return 'text-right transaction-amount';
+  };
+
+  const getTransactionTypeIcon = (transactionType?: string) => {
+    const normalizedType = String(transactionType || '').trim().toLowerCase();
+    const iconType = normalizedType === 'income'
+      ? 'income'
+      : normalizedType === 'cashdep' || normalizedType === 'cash deposit'
+        ? 'salary'
+        : isExpenseType(normalizedType)
+          ? 'expense'
+          : null;
+
+    if (!iconType) return null;
+
+    return (
+      <svg
+        className={`transaction-type-row-icon ${iconType}`}
+        xmlns="http://www.w3.org/2000/svg"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {iconType === 'income' && (
+          <>
+            <rect x="3" y="6" width="18" height="12" rx="2" />
+            <circle cx="12" cy="12" r="2.5" />
+            <path d="M7 10h.01M17 14h.01" />
+          </>
+        )}
+        {iconType === 'expense' && (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v10M8 13l4 4 4-4" />
+          </>
+        )}
+        {iconType === 'salary' && (
+          <>
+            <rect x="3" y="7" width="18" height="13" rx="2" />
+            <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2" />
+          </>
+        )}
+      </svg>
+    );
+  };
+
+  const getTransactionTypeOptionIcon = (transactionType: string): string => {
+    const normalizedType = transactionType.trim().toLowerCase();
+    if (normalizedType === 'income') return '💵';
+    if (normalizedType === 'cashdep' || normalizedType === 'cash deposit') return '💼';
+    if (isExpenseType(normalizedType)) return '📉';
+    return '';
   };
 
   const yearlyExpenseReport = useMemo(() => {
@@ -588,17 +711,6 @@ export default function TransactionManagement({
       );
   }, [expenseTransactions, selectedDailyExpenseMonth]);
 
-  const descriptionSuggestions = useMemo(() => {
-    const uniqueDescriptions = new Set<string>();
-
-    transactions
-      .map((transaction) => transaction.description?.trim())
-      .filter((description): description is string => Boolean(description))
-      .forEach((description) => uniqueDescriptions.add(description));
-
-    return [...uniqueDescriptions].sort((left, right) => left.localeCompare(right));
-  }, [transactions]);
-
   const expensePieSlices = useMemo((): ExpensePieSlice[] => {
     const source = filteredYearlyExpenseReport
       .filter((row) => row.totalExpense > 0)
@@ -711,10 +823,9 @@ export default function TransactionManagement({
             className="transactions-add-button"
             onClick={() => {
               setEditingTransaction(null);
-              const suggestedDescription = getSuggestedDescription(formData.transactionTypeId || 0);
               setFormData({
-                description: suggestedDescription,
-                transactionTypeId: formData.transactionTypeId || 0,
+                description: '',
+                transactionTypeId: 0,
                 transactionDate: formatLocalDate(new Date()),
                 amount: 0,
                 occupancyId: ''
@@ -1283,49 +1394,91 @@ export default function TransactionManagement({
             <h3>{editingTransaction ? 'Edit Transaction' : 'Add New Transaction'}</h3>
           </div>
           <form onSubmit={handleSubmit}>
-            <input
+            <textarea
               ref={descriptionInputRef}
-              type="text"
               placeholder="Description"
+              rows={3}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              list="transaction-description-suggestions"
-              autoComplete="on"
+              autoComplete="off"
               required
             />
-            <datalist id="transaction-description-suggestions">
-              {descriptionSuggestions.map((description) => (
-                <option key={description} value={description} />
+            <select
+              value={formData.transactionTypeId || ''}
+              onChange={(event) => setFormData({ ...formData, transactionTypeId: Number(event.target.value) })}
+              required
+              aria-label="Transaction type"
+            >
+              <option value="" disabled>Select Transaction Type</option>
+              {transactionTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {getTransactionTypeOptionIcon(type.transactionType)} {type.transactionType}
+                </option>
               ))}
-            </datalist>
-            <SearchableDropdown
-              value={formData.transactionTypeId || null}
-              onChange={(option) => {
-                const nextTransactionTypeId = option.id as number;
-                const suggestedDescription = getSuggestedDescription(nextTransactionTypeId);
-                setFormData((previousFormData) => ({
-                  ...previousFormData,
-                  transactionTypeId: nextTransactionTypeId,
-                  description: previousFormData.description?.trim() ? previousFormData.description : suggestedDescription
-                }));
-              }}
-              options={transactionTypes.map(type => ({ id: type.id, label: type.transactionType }))}
-              placeholder="Select Transaction Type"
-            />
+            </select>
             <input
               type="date"
               value={formData.transactionDate}
               onChange={(e) => setFormData({ ...formData, transactionDate: e.target.value })}
               required
             />
-            <input
-              type="number"
-              placeholder="Amount"
-              step="0.01"
-              value={formData.amount}
-              onChange={(e) => setFormData({ ...formData, amount: parseFloat(e.target.value) })}
-              required
-            />
+            <div className="transaction-amount-field">
+              <input
+                type="number"
+                placeholder="Amount"
+                step="0.01"
+                value={formData.amount}
+                onChange={(e) => setFormData({ ...formData, amount: parseFloat(e.target.value) })}
+                required
+              />
+              <button
+                type="button"
+                className="transaction-calculator-trigger"
+                aria-expanded={calculatorOpen}
+                aria-label="Open amount calculator"
+                onClick={() => {
+                  setCalculatorExpression(formData.amount ? String(formData.amount) : '');
+                  setCalculatorError(null);
+                  setCalculatorOpen((open) => !open);
+                }}
+              >
+                Calc
+              </button>
+              {calculatorOpen && (
+                <div className="transaction-calculator" role="group" aria-label="Amount calculator">
+                  <div className="transaction-calculator-display" aria-live="polite">
+                    {calculatorExpression.replace(/\*/g, '×').replace(/\//g, '÷') || '0'}
+                  </div>
+                  {calculatorError && <div className="transaction-calculator-error" role="alert">{calculatorError}</div>}
+                  <div className="transaction-calculator-keys">
+                    {[
+                      ['7', '8', '9', '/'],
+                      ['4', '5', '6', '*'],
+                      ['1', '2', '3', '-'],
+                      ['0', '.', 'backspace', '+']
+                    ].map((row, rowIndex) => (
+                      <div className="transaction-calculator-row" key={rowIndex}>
+                        {row.map((key) => (
+                          <button
+                            type="button"
+                            key={key}
+                            className={'+-*/'.includes(key) ? 'operator' : ''}
+                            aria-label={key === 'backspace' ? 'Backspace' : key === '*' ? 'Multiply' : key === '/' ? 'Divide' : key}
+                            onClick={() => handleCalculatorKey(key)}
+                          >
+                            {key === 'backspace' ? '⌫' : key === '*' ? '×' : key === '/' ? '÷' : key}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                    <div className="transaction-calculator-row">
+                      <button type="button" className="clear" onClick={() => handleCalculatorKey('clear')}>Clear</button>
+                      <button type="button" className="equals" onClick={handleCalculatorEquals}>=</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
             <input
               type="number"
               placeholder="Occupancy ID (optional)"
@@ -1365,7 +1518,12 @@ export default function TransactionManagement({
             <tbody>
               {filteredTransactions.map((transaction) => (
                 <tr key={transaction.id}>
-                  <td data-label="Description"><span className="transaction-description-value">{transaction.description}</span></td>
+                  <td data-label="Description">
+                    <span className="transaction-description-value">
+                      {getTransactionTypeIcon(transaction.transactionType?.transactionType)}
+                      <span className="transaction-description-text">{transaction.description}</span>
+                    </span>
+                  </td>
                   <td data-label="Type">{transaction.transactionType?.transactionType || 'Unknown'}</td>
                   <td data-label="Date"><span className="transaction-date-value">{new Date(transaction.transactionDate).toLocaleDateString()}</span></td>
                   <td data-label="Amount (₹)" className={getTransactionAmountClassName(transaction.transactionType?.transactionType)}><span className="transaction-amount-value">{formatAmount(transaction.amount)}</span></td>
@@ -1425,7 +1583,12 @@ export default function TransactionManagement({
                   <tbody>
                     {groupedData.transactions.map((transaction) => (
                       <tr key={transaction.id}>
-                        <td data-label="Description"><span className="transaction-description-value">{transaction.description}</span></td>
+                        <td data-label="Description">
+                          <span className="transaction-description-value">
+                            {getTransactionTypeIcon(transaction.transactionType?.transactionType)}
+                            <span className="transaction-description-text">{transaction.description}</span>
+                          </span>
+                        </td>
                         <td data-label="Date"><span className="transaction-date-value">{new Date(transaction.transactionDate).toLocaleDateString()}</span></td>
                         <td data-label="Amount (₹)" className={getTransactionAmountClassName(transaction.transactionType?.transactionType)}><span className="transaction-amount-value">{formatAmount(transaction.amount)}</span></td>
                         <td data-label="Actions" className="actions">
