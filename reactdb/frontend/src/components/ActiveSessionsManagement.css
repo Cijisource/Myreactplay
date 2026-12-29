@@ -1,0 +1,351 @@
+.active-sessions-container {
+  color: #0f172a;
+}
+
+.active-sessions-container .administration-header {
+  min-height: 150px;
+  margin-bottom: 16px;
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid #1e40af;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #102b4e 0%, #164e83 58%, #1d4ed8 100%);
+  box-shadow: 0 10px 24px rgba(15, 45, 80, 0.16);
+}
+
+.active-sessions-container .administration-eyebrow {
+  color: #bfdbfe;
+}
+
+.active-sessions-container .administration-header h2 {
+  margin-top: 5px;
+  color: #fff;
+  font-size: clamp(26px, 3.5vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.active-sessions-container .administration-header p {
+  color: #dbeafe;
+}
+
+.active-sessions-container .active-sessions-header-stat {
+  min-width: 154px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  text-align: left;
+  backdrop-filter: blur(8px);
+}
+
+.active-sessions-container .active-sessions-header-stat span,
+.active-sessions-container .active-sessions-header-stat strong {
+  color: #fff;
+}
+
+.active-sessions-container .active-sessions-header-stat strong {
+  font-size: 24px;
+}
+
+.active-sessions-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.active-sessions-summary-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.active-sessions-summary-icon {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 17px;
+}
+
+.active-sessions-summary-card.active .active-sessions-summary-icon {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.active-sessions-summary-card.history .active-sessions-summary-icon {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.active-sessions-summary-card.expired .active-sessions-summary-icon {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.active-sessions-summary-card > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.active-sessions-summary-card strong {
+  color: #0f172a;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.active-sessions-summary-card > div > span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.active-sessions-container .management-section {
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-top: 3px solid #2563eb;
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.active-sessions-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.active-sessions-toolbar-copy {
+  min-width: 150px;
+}
+
+.active-sessions-toolbar-copy h3 {
+  margin: 0 0 4px;
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.active-sessions-toolbar-copy p {
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.active-sessions-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.active-sessions-search,
+.active-sessions-status-filter {
+  box-sizing: border-box;
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 12px;
+}
+
+.active-sessions-search {
+  width: min(230px, 22vw);
+  padding: 0 11px;
+}
+
+.active-sessions-status-filter {
+  min-width: 128px;
+  padding: 0 28px 0 10px;
+}
+
+.active-sessions-search:focus,
+.active-sessions-status-filter:focus {
+  border-color: #2563eb;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.active-sessions-container .active-sessions-refresh {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.active-sessions-container .active-sessions-refresh:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.active-sessions-table-scroll {
+  width: 100%;
+  overflow: auto;
+}
+
+.active-sessions-container .active-sessions-table {
+  min-width: 850px;
+}
+
+.active-sessions-container .active-sessions-table th {
+  padding: 12px 14px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.active-sessions-container .active-sessions-table td {
+  padding: 12px 14px;
+  color: #475569;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+.active-sessions-container .active-sessions-table tbody tr {
+  background: #fff;
+  transition: background-color 0.15s ease;
+}
+
+.active-sessions-container .active-sessions-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.active-sessions-container .active-sessions-table tbody .session-row-active {
+  background: #f5fcf7;
+  box-shadow: inset 3px 0 0 #16a34a;
+}
+
+.active-sessions-container .active-sessions-table tbody .session-row-active:hover {
+  background: #ecfdf3;
+}
+
+.active-session-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 150px;
+}
+
+.active-session-user strong {
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.active-session-avatar {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.active-session-avatar.online {
+  border-color: #bbf7d0;
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.active-session-role-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.active-sessions-container .active-session-role {
+  display: inline-flex;
+  padding: 3px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.active-sessions-container .active-sessions-table .status-badge {
+  min-width: 74px;
+  min-height: 25px;
+  padding: 4px 9px;
+  font-size: 10px;
+}
+
+.active-sessions-empty {
+  display: grid;
+  min-height: 150px;
+  place-items: center;
+  padding: 24px;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 800px) {
+  .active-sessions-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .active-sessions-controls {
+    flex-wrap: wrap;
+  }
+
+  .active-sessions-search {
+    width: auto;
+    flex: 1 1 180px;
+  }
+}
+
+@media (max-width: 560px) {
+  .active-sessions-container .administration-header {
+    min-height: auto;
+    align-items: flex-start;
+  }
+
+  .active-sessions-summary {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .active-sessions-summary-card {
+    min-height: 62px;
+    padding: 10px 12px;
+  }
+
+  .active-sessions-summary-icon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .active-sessions-controls > * {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

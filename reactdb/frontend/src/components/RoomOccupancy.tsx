@@ -12,11 +12,14 @@ interface OccupancyData {
   beds: number;
   isOccupied: boolean;
   hasTemporaryGuest?: boolean;
+  tenantId?: number;
   tenantName?: string;
   tenantPhone?: string;
   checkInDate?: string;
   checkOutDate?: string | null;
+  advancePaid?: number;
   lastCheckOutDate?: string | null;
+  lastTenantName?: string | null;
   currentRentReceived?: number;
   lastPaymentDate?: string;
 }
@@ -159,6 +162,7 @@ export default function RoomOccupancy({
 
   const [showVacancyFullscreen, setShowVacancyFullscreen] = useState(false);
   const roomsGridRef = useRef<HTMLDivElement | null>(null);
+  const roomDetailsPopupRef = useRef<HTMLDivElement | null>(null);
   const [selectedRevenueYear, setSelectedRevenueYear] = useState<number>(new Date().getFullYear());
   const [selectedRevenueRoom, setSelectedRevenueRoom] = useState<string>('');
   const [yearlyRevenueRecords, setYearlyRevenueRecords] = useState<MonthlyPaymentRecord[]>([]);
@@ -174,6 +178,12 @@ export default function RoomOccupancy({
   const [yearlyVacancyRows, setYearlyVacancyRows] = useState<YearlyVacancyRow[]>([]);
   const [yearlyVacancyLoading, setYearlyVacancyLoading] = useState(false);
   const [yearlyVacancyError, setYearlyVacancyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (expandedRooms.size > 0) {
+      roomDetailsPopupRef.current?.focus();
+    }
+  }, [expandedRooms]);
 
   useEffect(() => {
     const fetchRoomData = async () => {
@@ -1113,18 +1123,27 @@ export default function RoomOccupancy({
                   <div className="room-grid-popup-item">
                     <div
                       className="room-details-popup"
+                      ref={roomDetailsPopupRef}
                       role="dialog"
                       aria-label={`Room ${room.roomNumber} details`}
+                      tabIndex={-1}
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <button className="popup-close-btn" onClick={() => setExpandedRooms(new Set())} aria-label="Close details">×</button>
+                      <button type="button" className="popup-close-btn" onClick={() => setExpandedRooms(new Set())} aria-label="Close details">×</button>
                       <div className="popup-room-meta">
-                        <strong>Room {room.roomNumber}</strong>
-                        <span>{formatCurrency(room.roomRent || 0)}/month</span>
-                        <span>{room.beds} bed{room.beds > 1 ? 's' : ''}</span>
-                        <span className={`popup-room-state ${room.isOccupied ? 'occupied' : 'vacant'}`}>
-                          {room.isOccupied ? 'Occupied' : 'Vacant'}
-                        </span>
+                        <div className="popup-room-heading">
+                          <div>
+                            <span className="popup-eyebrow">Room details</span>
+                            <strong>Room {room.roomNumber}</strong>
+                          </div>
+                          <span className={`popup-room-state ${room.isOccupied ? 'occupied' : 'vacant'}`}>
+                            {room.isOccupied ? 'Occupied' : 'Vacant'}
+                          </span>
+                        </div>
+                        <div className="popup-room-facts">
+                          <div><span>Monthly rent</span><strong>{formatCurrency(room.roomRent || 0)}</strong></div>
+                          <div><span>Capacity</span><strong>{room.beds} bed{room.beds > 1 ? 's' : ''}</strong></div>
+                        </div>
                         {room.hasTemporaryGuest && (
                           <button
                             type="button"
@@ -1140,33 +1159,73 @@ export default function RoomOccupancy({
                             Temporary guest checked in
                           </button>
                         )}
-                        {!room.isOccupied && (
-                          <span className="popup-vacancy-aging">Vacancy: {calculateVacancyAging(room.lastCheckOutDate)}</span>
+                        {!room.isOccupied && calculateVacancyAging(room.lastCheckOutDate) && (
+                          <div className="popup-vacancy-aging">Vacant for {calculateVacancyAging(room.lastCheckOutDate)}</div>
                         )}
                       </div>
                       {room.isOccupied && room.tenantName ? (
                         <div className="room-tenant-info compact-popup-grid">
                           <div className="tenant-section">
-                            <h4>Tenant</h4>
-                            <p className="tenant-name">👤 {room.tenantName}</p>
-                            <p className="tenant-contact">📱 <a href={`tel:${room.tenantPhone}`}>{room.tenantPhone}</a></p>
-                            <p className="check-in">📅 {formatDate(room.checkInDate)}</p>
-                            <p className="aging-info">⏱️ {calculateOccupancyAging(room.checkInDate)}</p>
-                            {room.checkOutDate && <p className="check-out">Check-out: {formatDate(room.checkOutDate)}</p>}
+                            <h4>Tenant information</h4>
+                            {room.tenantId ? (
+                              <button
+                                type="button"
+                                className="tenant-name tenant-name-link"
+                                onClick={() => window.dispatchEvent(new CustomEvent('app:view-tenant-in-management', {
+                                  detail: { tenantId: room.tenantId }
+                                }))}
+                              >
+                                {room.tenantName}
+                              </button>
+                            ) : (
+                              <p className="tenant-name">{room.tenantName}</p>
+                            )}
+                            <div className="popup-detail-row">
+                              <span>Phone</span>
+                              <a href={`tel:${room.tenantPhone}`}>{room.tenantPhone || 'Not provided'}</a>
+                            </div>
+                            <div className="popup-detail-row">
+                              <span>Check-in</span>
+                              <strong>{formatDate(room.checkInDate)}</strong>
+                            </div>
+                            {room.checkOutDate && (
+                              <div className="popup-detail-row">
+                                <span>Check-out</span>
+                                <strong>{formatDate(room.checkOutDate)}</strong>
+                              </div>
+                            )}
+                            <div className="popup-detail-row">
+                              <span>Advance paid</span>
+                              <strong>{formatCurrency(room.advancePaid || 0)}</strong>
+                            </div>
+                            <p className="aging-info">Stay duration · {calculateOccupancyAging(room.checkInDate)}</p>
                             <p className={`occupancy-status ${getOccupancyStatus(room.checkOutDate).toLowerCase().replace(/ /g, '-')}`}>{getOccupancyStatus(room.checkOutDate)}</p>
                           </div>
                           <div className="payment-section">
-                            <h4>Payment</h4>
+                            <h4>Payment summary</h4>
                             <div className="payment-row"><span>Received:</span><span className="amount received">{formatCurrency(room.currentRentReceived || 0)}</span></div>
                             <div className="payment-row"><span>Pending:</span><span className="amount pending">{formatCurrency((room.roomRent || 0) - (room.currentRentReceived || 0))}</span></div>
-                            {room.lastPaymentDate && <p className="last-payment">Last: {formatDate(room.lastPaymentDate)}</p>}
+                            {room.lastPaymentDate && <p className="last-payment">Last payment · {formatDate(room.lastPaymentDate)}</p>}
                           </div>
                         </div>
                       ) : (
                         <div className="room-vacant-info compact-vacant-popup">
-                          <p className="vacant-room-message">This room is currently vacant.</p>
+                          <strong>This room is available</strong>
+                          <p className="vacant-room-message">No tenant is currently assigned.</p>
+                          {room.lastTenantName && (
+                            <div className="popup-detail-row">
+                              <span>Previous tenant</span>
+                              <strong>{room.lastTenantName}</strong>
+                            </div>
+                          )}
+                          {room.lastCheckOutDate && (
+                            <div className="popup-detail-row">
+                              <span>Last check-out</span>
+                              <strong>{formatDate(room.lastCheckOutDate)}</strong>
+                            </div>
+                          )}
                           {calculateVacancyAging(room.lastCheckOutDate) && (
-                            <p>Vacancy: {calculateVacancyAging(room.lastCheckOutDate)}</p>
+                            <p className="vacancy-aging">Vacant for {calculateVacancyAging(room.lastCheckOutDate)}</p>
                           )}
                         </div>
                       )}

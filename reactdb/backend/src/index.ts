@@ -1742,6 +1742,143 @@ const BLYNK_READING_RANGES = {
   '6months': { bucketMinutes: 1440 },
 } as const;
 
+app.get('/api/water-tank/device-tanks', verifyToken, requireRole(['admin', 'manager', 'utilities_manager']), async (_req: Request, res: Response) => {
+  try {
+    const result = await getPool().request().query(`
+      SELECT
+        DeviceId AS deviceId,
+        DisplayName AS displayName,
+        TankShape AS tankShape,
+        LengthCm AS lengthCm,
+        WidthCm AS widthCm,
+        HeightCm AS heightCm,
+        DiameterCm AS diameterCm,
+        SensorHeightCm AS sensorHeightCm,
+        CapacityLitres AS capacityLitres
+      FROM dbo.IotDeviceTankConfig
+      ORDER BY DisplayName, DeviceId
+    `);
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Get IoT device tank configurations error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to retrieve tank configurations', details: errorMessage });
+  }
+});
+
+app.put('/api/water-tank/device-tanks/:deviceId', verifyToken, requireRole(['admin']), async (req: Request, res: Response) => {
+  const deviceId = typeof req.params.deviceId === 'string' ? req.params.deviceId.trim() : '';
+  const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
+  const tankShape = req.body?.tankShape;
+  const optionalPositiveNumber = (value: unknown): number | null => {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : NaN;
+  };
+  const lengthCm = optionalPositiveNumber(req.body?.lengthCm);
+  const widthCm = optionalPositiveNumber(req.body?.widthCm);
+  const heightCm = optionalPositiveNumber(req.body?.heightCm);
+  const diameterCm = optionalPositiveNumber(req.body?.diameterCm);
+  const sensorHeightCm = optionalPositiveNumber(req.body?.sensorHeightCm);
+  const capacityLitres = optionalPositiveNumber(req.body?.capacityLitres);
+
+  if (!deviceId || deviceId.length > 100) {
+    return res.status(400).json({ error: 'Device ID is required and must be 100 characters or fewer.' });
+  }
+  if (!displayName || displayName.length > 100) {
+    return res.status(400).json({ error: 'Display name is required and must be 100 characters or fewer.' });
+  }
+  if (tankShape !== 'rectangular' && tankShape !== 'cylindrical') {
+    return res.status(400).json({ error: 'Tank shape must be rectangular or cylindrical.' });
+  }
+  if (
+    Number.isNaN(heightCm)
+    || heightCm === null
+    || Number.isNaN(lengthCm)
+    || Number.isNaN(widthCm)
+    || Number.isNaN(diameterCm)
+    || Number.isNaN(sensorHeightCm)
+    || Number.isNaN(capacityLitres)
+    || (tankShape === 'rectangular' && (lengthCm === null || widthCm === null))
+    || (tankShape === 'cylindrical' && diameterCm === null)
+  ) {
+    return res.status(400).json({ error: 'Tank dimensions, sensor height, and capacity must be positive numbers when provided.' });
+  }
+
+  try {
+    const result = await getPool().request()
+      .input('deviceId', sql.NVarChar(100), deviceId)
+      .input('displayName', sql.NVarChar(100), displayName)
+      .input('tankShape', sql.VarChar(20), tankShape)
+      .input('lengthCm', sql.Decimal(10, 2), lengthCm)
+      .input('widthCm', sql.Decimal(10, 2), widthCm)
+      .input('heightCm', sql.Decimal(10, 2), heightCm)
+      .input('diameterCm', sql.Decimal(10, 2), diameterCm)
+      .input('sensorHeightCm', sql.Decimal(10, 2), sensorHeightCm)
+      .input('capacityLitres', sql.Decimal(12, 2), capacityLitres)
+      .query(`
+        MERGE dbo.IotDeviceTankConfig WITH (HOLDLOCK) AS target
+        USING (SELECT @deviceId AS DeviceId) AS source
+          ON target.DeviceId = source.DeviceId
+        WHEN MATCHED THEN UPDATE SET
+          DisplayName = @displayName,
+          TankShape = @tankShape,
+          LengthCm = @lengthCm,
+          WidthCm = @widthCm,
+          HeightCm = @heightCm,
+          DiameterCm = @diameterCm,
+          SensorHeightCm = @sensorHeightCm,
+          CapacityLitres = @capacityLitres,
+          UpdatedAt = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN INSERT (
+          DeviceId, DisplayName, TankShape, LengthCm, WidthCm, HeightCm,
+          DiameterCm, SensorHeightCm, CapacityLitres
+        ) VALUES (
+          @deviceId, @displayName, @tankShape, @lengthCm, @widthCm, @heightCm,
+          @diameterCm, @sensorHeightCm, @capacityLitres
+        );
+
+        SELECT
+          DeviceId AS deviceId,
+          DisplayName AS displayName,
+          TankShape AS tankShape,
+          LengthCm AS lengthCm,
+          WidthCm AS widthCm,
+          HeightCm AS heightCm,
+          DiameterCm AS diameterCm,
+          SensorHeightCm AS sensorHeightCm,
+          CapacityLitres AS capacityLitres
+        FROM dbo.IotDeviceTankConfig
+        WHERE DeviceId = @deviceId
+      `);
+    res.json(result.recordset[0]);
+  } catch (error) {
+    console.error('Save IoT device tank configuration error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to save tank configuration', details: errorMessage });
+  }
+});
+
+app.delete('/api/water-tank/device-tanks/:deviceId', verifyToken, requireRole(['admin']), async (req: Request, res: Response) => {
+  const deviceId = typeof req.params.deviceId === 'string' ? req.params.deviceId.trim() : '';
+  if (!deviceId || deviceId.length > 100) {
+    return res.status(400).json({ error: 'Device ID is required and must be 100 characters or fewer.' });
+  }
+
+  try {
+    await getPool().request()
+      .input('deviceId', sql.NVarChar(100), deviceId)
+      .query('DELETE FROM dbo.IotDeviceTankConfig WHERE DeviceId = @deviceId');
+    res.status(204).send();
+  } catch (error) {
+    console.error('Delete IoT device tank configuration error:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: 'Failed to delete tank configuration', details: errorMessage });
+  }
+});
+
 app.get('/api/water-tank/readings', verifyToken, requireRole(['admin', 'manager', 'utilities_manager']), async (req: Request, res: Response) => {
   const range = typeof req.query.range === 'string' ? req.query.range : '1h';
   const rangeConfig = Object.prototype.hasOwnProperty.call(BLYNK_READING_RANGES, range)
@@ -1837,14 +1974,59 @@ app.get('/api/water-tank/iot-readings', verifyToken, requireRole(['admin', 'mana
 
   try {
     const pool = getPool();
-    const devicesResult = await pool.request().query(`
-      SELECT DISTINCT DeviceId AS deviceId
-      FROM dbo.DeviceTelemetry
-      ORDER BY DeviceId
-    `);
-    const latestResult = await pool.request()
-      .input('latestDeviceId', sql.NVarChar(100), deviceId || null)
-      .query(`
+    const latestData = latestOnly && !deviceId
+      ? await (async () => {
+        const result = await pool.request().query(`
+          ;WITH RankedReadings AS (
+            SELECT
+              DeviceTimestamp,
+              Id,
+              DeviceDateTime AS timestamp,
+              DeviceId AS deviceId,
+              UptimeMs AS uptimeMs,
+              WifiSignal AS wifiSignal,
+              WaterLevel AS waterLevel,
+              TankPercentage AS tankPercentage,
+              AvailableLitres AS availableLitres,
+              RefillStatus AS refillStatus,
+              CAST(NULL AS datetime2(7)) AS refillStartedAt,
+              CAST(NULL AS datetime2(7)) AS refillIdleAt,
+              ROW_NUMBER() OVER (
+                PARTITION BY DeviceId
+                ORDER BY DeviceTimestamp DESC, Id DESC
+              ) AS readingRank
+            FROM dbo.DeviceTelemetry
+          )
+          SELECT
+            timestamp,
+            deviceId,
+            uptimeMs,
+            wifiSignal,
+            waterLevel,
+            tankPercentage,
+            availableLitres,
+            refillStatus,
+            refillStartedAt,
+            refillIdleAt
+          FROM RankedReadings
+          WHERE readingRank = 1
+          ORDER BY DeviceTimestamp DESC, Id DESC
+        `);
+
+        return {
+          devices: result.recordset.map((row) => String(row.deviceId)).sort((first, second) => first.localeCompare(second)),
+          latestReadings: result.recordset,
+        };
+      })()
+      : await (async () => {
+        const devicesResult = await pool.request().query(`
+          SELECT DISTINCT DeviceId AS deviceId
+          FROM dbo.DeviceTelemetry
+          ORDER BY DeviceId
+        `);
+        const latestResult = await pool.request()
+          .input('latestDeviceId', sql.NVarChar(100), deviceId || null)
+          .query(`
         ;WITH LatestReading AS (
           SELECT TOP (1)
             DeviceDateTime AS timestamp,
@@ -1941,6 +2123,11 @@ app.get('/api/water-tank/iot-readings', verifyToken, requireRole(['admin', 'mana
           ORDER BY idle.DeviceTimestamp ASC, idle.Id ASC
         ) AS refillIdle
       `);
+        return {
+          devices: devicesResult.recordset.map((row) => String(row.deviceId)),
+          latestReadings: latestResult.recordset,
+        };
+      })();
     const readings = latestOnly
       ? []
       : (await pool.request()
@@ -2002,8 +2189,9 @@ app.get('/api/water-tank/iot-readings', verifyToken, requireRole(['admin', 'mana
     res.json({
       range,
       bucketMinutes: rangeConfig.bucketMinutes,
-      devices: devicesResult.recordset.map((row) => String(row.deviceId)),
-      latestReading: latestResult.recordset[0] ?? null,
+      devices: latestData.devices,
+      latestReading: latestData.latestReadings[0] ?? null,
+      latestReadings: latestData.latestReadings,
       readings,
     });
   } catch (error) {
@@ -2778,14 +2966,6 @@ app.get('/api/occupancy/links', verifyToken, requireRole(['admin', 'manager', 'a
            ORDER BY RentReceivedOn DESC),
           0) AS FLOAT), 0) as currentRentReceived,
         ISNULL(CAST(COALESCE(
-          (SELECT TOP 1 CAST(RentBalance AS FLOAT) 
-           FROM RentalCollection 
-           WHERE OccupancyId = o.Id 
-           AND YEAR(RentReceivedOn) = YEAR(GETDATE())
-           AND MONTH(RentReceivedOn) = MONTH(GETDATE())
-           ORDER BY RentReceivedOn DESC),
-          0) AS FLOAT), 0) as currentPendingPayment,
-        ISNULL(CAST(COALESCE(
           (SELECT TOP 1 RentReceivedOn 
            FROM RentalCollection 
            WHERE OccupancyId = o.Id 
@@ -2844,6 +3024,7 @@ app.get('/api/rooms/occupancy', async (req: Request, res: Response) => {
         t.Phone as tenantPhone,
         o.CheckInDate as checkInDate,
         o.CheckOutDate as checkOutDate,
+        ISNULL(CAST(o.DepositReceived AS FLOAT), 0) as advancePaid,
         (
           SELECT TOP 1 CAST(oHistory.CheckOutDate AS NVARCHAR(10))
           FROM Occupancy oHistory
@@ -2852,6 +3033,15 @@ app.get('/api/rooms/occupancy', async (req: Request, res: Response) => {
             AND CAST(oHistory.CheckOutDate AS DATE) <= CAST(GETDATE() AS DATE)
           ORDER BY CAST(oHistory.CheckOutDate AS DATE) DESC, oHistory.Id DESC
         ) as lastCheckOutDate,
+        (
+          SELECT TOP 1 LTRIM(RTRIM(tHistory.Name))
+          FROM Occupancy oHistory
+          INNER JOIN Tenant tHistory ON oHistory.TenantId = tHistory.Id
+          WHERE oHistory.RoomId = rd.Id
+            AND oHistory.CheckOutDate IS NOT NULL
+            AND CAST(oHistory.CheckOutDate AS DATE) <= CAST(GETDATE() AS DATE)
+          ORDER BY CAST(oHistory.CheckOutDate AS DATE) DESC, oHistory.Id DESC
+        ) as lastTenantName,
         ISNULL(CAST(COALESCE(
           (SELECT TOP 1 CAST(RentReceived AS FLOAT) 
            FROM RentalCollection 
@@ -3019,6 +3209,14 @@ app.get('/api/tenants/with-occupancy', async (req: Request, res: Response) => {
            AND MONTH(RentReceivedOn) = MONTH(GETDATE())
            ORDER BY RentReceivedOn DESC),
           0) AS FLOAT), 0) as currentRentReceived,
+        ISNULL(CAST(COALESCE(
+           (SELECT TOP 1 CAST(RentBalance AS FLOAT)
+            FROM RentalCollection
+            WHERE OccupancyId = o.Id
+            AND YEAR(RentReceivedOn) = YEAR(GETDATE())
+            AND MONTH(RentReceivedOn) = MONTH(GETDATE())
+            ORDER BY RentReceivedOn DESC),
+           0) AS FLOAT), 0) as currentPendingPayment,
         ISNULL(CAST(COALESCE(
           (SELECT TOP 1 RentReceivedOn 
            FROM RentalCollection 
@@ -4269,7 +4467,7 @@ app.post('/api/occupancy/checkin', async (req: Request, res: Response) => {
 app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), async (req: Request, res: Response) => {
   try {
     const { occupancyId } = req.params;
-    const { roomId, rentFixed, roomRent, depositReceived, advanceAmount } = req.body;
+    const { roomId, rentFixed, roomRent, depositReceived, advanceAmount, checkOutDate } = req.body;
     const incomingRentValue = rentFixed ?? roomRent ?? null;
     const incomingDepositValue = depositReceived ?? advanceAmount ?? null;
 
@@ -4294,15 +4492,20 @@ app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), asyn
       return res.status(400).json({ error: 'Advance amount must be a valid non-negative number' });
     }
 
-    if (rentValue === null && depositValue === null) {
-      return res.status(400).json({ error: 'At least one of rentFixed or depositReceived must be provided' });
+    const incomingCheckoutDate = typeof checkOutDate === 'string' ? checkOutDate.trim() : '';
+    if (incomingCheckoutDate && !/^\d{4}-\d{2}-\d{2}$/.test(incomingCheckoutDate)) {
+      return res.status(400).json({ error: 'Checkout date must be in YYYY-MM-DD format' });
+    }
+
+    if (rentValue === null && depositValue === null && !incomingCheckoutDate) {
+      return res.status(400).json({ error: 'At least one occupancy value must be provided' });
     }
 
     const occupancyCheck = await pool
       .request()
       .input('occupancyId', sql.Int, occupancyIdNum)
       .query(`
-        SELECT Id, RoomId, RentFixed, DepositReceived
+        SELECT Id, RoomId, RentFixed, DepositReceived, CheckInDate, CheckOutDate
         FROM Occupancy
         WHERE Id = @occupancyId
       `);
@@ -4315,6 +4518,22 @@ app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), asyn
     const effectiveRoomId = roomId !== undefined && roomId !== null && roomId !== '' ? Number(roomId) : Number(occupancy.RoomId);
     const effectiveRent = rentValue !== null ? rentValue : Number(occupancy.RentFixed || 0);
     const effectiveDeposit = depositValue !== null ? depositValue : Number(occupancy.DepositReceived || 0);
+
+    if (incomingCheckoutDate) {
+      const checkInDate = typeof occupancy.CheckInDate === 'string'
+        ? occupancy.CheckInDate.trim().slice(0, 10)
+        : '';
+      if (checkInDate && incomingCheckoutDate < checkInDate) {
+        return res.status(400).json({ error: 'Checkout date cannot be before the check-in date' });
+      }
+
+      const existingCheckoutDate = occupancy.CheckOutDate
+        ? String(occupancy.CheckOutDate).trim().slice(0, 10)
+        : '';
+      if (existingCheckoutDate && incomingCheckoutDate <= existingCheckoutDate) {
+        return res.status(400).json({ error: 'Checkout date must be later than the current checkout date' });
+      }
+    }
 
     const shouldUpdateRoomRent = rentValue !== null && Number.isFinite(effectiveRoomId) && effectiveRoomId > 0;
 
@@ -4343,11 +4562,24 @@ app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), asyn
         `);
     }
 
+    if (incomingCheckoutDate) {
+      await pool
+        .request()
+        .input('occupancyId', sql.Int, occupancyIdNum)
+        .input('checkOutDate', sql.NChar(10), incomingCheckoutDate)
+        .query(`
+          UPDATE Occupancy
+          SET CheckOutDate = @checkOutDate,
+              UpdatedDate = GETUTCDATE()
+          WHERE Id = @occupancyId
+        `);
+    }
+
     if (result.rowsAffected[0] === 0) {
       return res.status(404).json({ error: 'Occupancy record not found' });
     }
 
-    res.json({ message: 'Occupancy rent and advance updated successfully' });
+    res.json({ message: 'Occupancy details updated successfully' });
   } catch (error) {
     console.error('Update occupancy rent/advance error:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);

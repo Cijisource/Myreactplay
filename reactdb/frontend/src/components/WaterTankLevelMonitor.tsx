@@ -4,9 +4,11 @@ import {
   apiService,
   type BlynkReadingPoint,
   type BlynkReadingsRange,
+  type IotDeviceTankConfig,
   type IotTelemetryPoint,
   type IotUptimePoint,
 } from '../api';
+import { useAuth } from './AuthContext';
 import './WaterTankLevelMonitor.css';
 import './WaterTankMain.css';
 
@@ -75,12 +77,36 @@ const IOT_TELEMETRY_METRICS: { value: IotTelemetryMetric; label: string; unit: s
   { value: 'uptime', label: 'Uptime', unit: 'h' },
 ];
 
-const IOT_TANK_LENGTH_CM = 225;
-const IOT_TANK_WIDTH_CM = 130;
-const IOT_TANK_FULL_HEIGHT_CM = 77;
-const IOT_TANK_SENSOR_HEIGHT_CM = 83;
-const IOT_TANK_CAPACITY_LITRES =
-  (IOT_TANK_LENGTH_CM * IOT_TANK_WIDTH_CM * IOT_TANK_FULL_HEIGHT_CM) / 1000;
+const DEFAULT_IOT_TANK_CONFIG: Omit<IotDeviceTankConfig, 'deviceId'> = {
+  displayName: 'Overhead Water Tank',
+  tankShape: 'rectangular',
+  lengthCm: 225,
+  widthCm: 130,
+  heightCm: 77,
+  diameterCm: null,
+  sensorHeightCm: 83,
+  capacityLitres: null,
+};
+
+const getTankCapacityLitres = (config: IotDeviceTankConfig): number =>
+  config.capacityLitres
+  ?? (config.tankShape === 'cylindrical' && config.diameterCm !== null
+    ? (Math.PI * (config.diameterCm / 2) ** 2 * config.heightCm) / 1000
+    : ((config.lengthCm ?? 0) * (config.widthCm ?? 0) * config.heightCm) / 1000);
+
+const getTankDimensionsLabel = (config: IotDeviceTankConfig): string =>
+  config.tankShape === 'cylindrical'
+    ? `Diameter ${config.diameterCm} × height ${config.heightCm} cm`
+    : `${config.lengthCm} × ${config.widthCm} × ${config.heightCm} cm`;
+
+const mergeLatestDeviceReadings = (
+  current: IotTelemetryPoint[],
+  updates: IotTelemetryPoint[],
+): IotTelemetryPoint[] => {
+  const readingsByDevice = new Map(current.map((reading) => [reading.deviceId, reading]));
+  updates.forEach((reading) => readingsByDevice.set(reading.deviceId, reading));
+  return Array.from(readingsByDevice.values());
+};
 const IOT_TIMELINE_RANGE_MS: Record<BlynkReadingsRange, number> = {
   '1h': 60 * 60 * 1000,
   '2h': 2 * 60 * 60 * 1000,
@@ -1217,8 +1243,66 @@ function IotDeviceUptimeTimeline({
   );
 }
 
+function IotTankLevelCard({
+  reading,
+  deviceId,
+  config,
+  canManage,
+  onConfigure,
+}: {
+  reading: IotTelemetryPoint | null;
+  deviceId: string;
+  config: IotDeviceTankConfig;
+  canManage: boolean;
+  onConfigure: (deviceId: string) => void;
+}) {
+  const reportedLevel = reading?.tankPercentage
+    ?? (reading?.waterLevel == null ? null : (reading.waterLevel / config.heightCm) * 100);
+  const levelPercent = reportedLevel === null
+    ? null
+    : Math.max(0, Math.min(100, reportedLevel));
+  const levelStatus = levelPercent === null
+    ? 'No level data'
+    : levelPercent < 20 ? 'Low Level' : levelPercent < 60 ? 'Refill Soon' : 'Normal Level';
+  const readingTime = reading ? new Date(reading.timestamp) : null;
+  const updatedAt = readingTime && Number.isFinite(readingTime.getTime())
+    ? `Updated ${readingTime.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    : 'No telemetry received';
+
+  return (
+    <section
+      className="iot-tank-card"
+      aria-label={`${deviceId ? `${deviceId} ` : ''}overhead water tank level`}
+    >
+      <h3>{config.displayName}</h3>
+      <div
+        className="iot-tank-vessel"
+        role="img"
+        aria-label={levelPercent === null ? 'Tank level unavailable' : `Tank ${Math.round(levelPercent)} percent full`}
+      >
+        <div className="iot-tank-water" style={{ height: `${levelPercent ?? 0}%` }} />
+        <span>{levelPercent === null ? '—' : `${Math.round(levelPercent)}%`}</span>
+      </div>
+      <span className={`iot-level-badge${levelPercent !== null && levelPercent < 60 ? ' is-warning' : ''}`}>
+        {levelStatus}
+      </span>
+      <p>{`${deviceId} · ${config.tankShape} · ${getTankDimensionsLabel(config)}`}</p>
+      <p>{`Capacity ${Math.round(getTankCapacityLitres(config)).toLocaleString()} L${config.sensorHeightCm === null ? '' : ` · Sensor ${config.sensorHeightCm} cm`} · ${updatedAt}`}</p>
+      {canManage && (
+        <button type="button" className="iot-config-button" onClick={() => onConfigure(deviceId)}>
+          Configure tank
+        </button>
+      )}
+    </section>
+  );
+}
+
 function IotTelemetryDashboard({
   reading,
+  latestReadings,
+  tankConfigs,
+  canManageTankConfigs,
+  onConfigureTank,
   timelineReadings,
   timelineRange,
   timelineLoading,
@@ -1227,6 +1311,10 @@ function IotTelemetryDashboard({
   onTimelineRangeChange,
 }: {
   reading: IotTelemetryPoint | null;
+  latestReadings: IotTelemetryPoint[];
+  tankConfigs: IotDeviceTankConfig[];
+  canManageTankConfigs: boolean;
+  onConfigureTank: (deviceId: string) => void;
   timelineReadings: IotUptimePoint[];
   timelineRange: BlynkReadingsRange;
   timelineLoading: boolean;
@@ -1235,14 +1323,14 @@ function IotTelemetryDashboard({
   onTimelineRangeChange: (range: BlynkReadingsRange) => void;
 }) {
   const allDevicesSelected = deviceId === 'all';
-  const reportedLevel = reading?.tankPercentage
-    ?? (reading?.waterLevel == null ? null : (reading.waterLevel / IOT_TANK_FULL_HEIGHT_CM) * 100);
-  const levelPercent = reportedLevel === null
-    ? null
-    : Math.max(0, Math.min(100, reportedLevel));
-  const levelStatus = levelPercent === null
-    ? 'No level data'
-    : levelPercent < 20 ? 'Low Level' : levelPercent < 60 ? 'Refill Soon' : 'Normal Level';
+  const configByDevice = new Map(tankConfigs.map((config) => [config.deviceId, config]));
+  const configForDevice = (selectedDeviceId: string): IotDeviceTankConfig =>
+    configByDevice.get(selectedDeviceId) ?? {
+      ...DEFAULT_IOT_TANK_CONFIG,
+      deviceId: selectedDeviceId,
+      displayName: selectedDeviceId,
+    };
+  const selectedTankConfig = configForDevice(reading?.deviceId ?? deviceId);
   const wifiValue = reading?.wifiSignal ?? null;
   const wifiProgress = wifiValue === null ? 0 : Math.max(0, Math.min(100, wifiValue));
   const refillStatus = reading?.refillStatus?.trim() || '—';
@@ -1285,21 +1373,26 @@ function IotTelemetryDashboard({
   return (
     <>
       <div className={`iot-dashboard-grid${allDevicesSelected ? ' is-tank-only' : ''}`}>
-        <section className="iot-tank-card" aria-label="Overhead water tank level">
-          <h3>Overhead Water Tank</h3>
-          <div
-            className="iot-tank-vessel"
-            role="img"
-            aria-label={levelPercent === null ? 'Tank level unavailable' : `Tank ${Math.round(levelPercent)} percent full`}
-          >
-            <div className="iot-tank-water" style={{ height: `${levelPercent ?? 0}%` }} />
-            <span>{levelPercent === null ? '—' : `${Math.round(levelPercent)}%`}</span>
-          </div>
-          <span className={`iot-level-badge${levelPercent !== null && levelPercent < 60 ? ' is-warning' : ''}`}>
-            {levelStatus}
-          </span>
-          <p>Live-style tank visualization</p>
-        </section>
+        {allDevicesSelected
+          ? latestReadings.length > 0
+            ? latestReadings.map((latestReading) => (
+              <IotTankLevelCard
+                key={latestReading.deviceId}
+                reading={latestReading}
+                deviceId={latestReading.deviceId}
+                config={configForDevice(latestReading.deviceId)}
+                canManage={canManageTankConfigs}
+                onConfigure={onConfigureTank}
+              />
+            ))
+            : <p className="iot-tank-empty" role="status">No device telemetry is available yet.</p>
+          : <IotTankLevelCard
+            reading={reading}
+            deviceId={reading?.deviceId ?? deviceId}
+            config={selectedTankConfig}
+            canManage={canManageTankConfigs}
+            onConfigure={onConfigureTank}
+          />}
 
         {!allDevicesSelected && <div className="iot-primary-metrics">
           <article className="iot-stat-card iot-available-card">
@@ -1313,7 +1406,7 @@ function IotTelemetryDashboard({
             ) : (
               <Speedometer
                 value={reading.availableLitres}
-                max={IOT_TANK_CAPACITY_LITRES}
+                max={getTankCapacityLitres(selectedTankConfig)}
                 size={150}
                 label="Available Water"
                 unit=" L"
@@ -1324,10 +1417,15 @@ function IotTelemetryDashboard({
             <div className="iot-height-value">
               <span>Water Height</span>
               <strong>{reading?.waterLevel == null ? '—' : `${reading.waterLevel.toLocaleString()} cm`}</strong>
-              <small>Tank height: {IOT_TANK_FULL_HEIGHT_CM} cm · Sensor height: {IOT_TANK_SENSOR_HEIGHT_CM} cm</small>
               <small>
-                Dimensions: {IOT_TANK_LENGTH_CM} × {IOT_TANK_WIDTH_CM} × {IOT_TANK_FULL_HEIGHT_CM} cm
-                {' · '}Geometric capacity: {IOT_TANK_CAPACITY_LITRES.toLocaleString()} litres
+                Tank height: {selectedTankConfig.heightCm} cm
+                {selectedTankConfig.sensorHeightCm === null ? '' : ` · Sensor height: ${selectedTankConfig.sensorHeightCm} cm`}
+              </small>
+              <small>
+                {selectedTankConfig.tankShape === 'cylindrical'
+                  ? `Diameter: ${selectedTankConfig.diameterCm} cm`
+                  : `Dimensions: ${selectedTankConfig.lengthCm} × ${selectedTankConfig.widthCm} × ${selectedTankConfig.heightCm} cm`}
+                {' · '}Capacity: {getTankCapacityLitres(selectedTankConfig).toLocaleString([], { maximumFractionDigits: 1 })} litres
               </small>
             </div>
             <div
@@ -1335,17 +1433,17 @@ function IotTelemetryDashboard({
               role="img"
               aria-label={reading?.waterLevel == null
                 ? 'Water height scale unavailable'
-                : `Water height ${reading.waterLevel} centimeters on a ${IOT_TANK_FULL_HEIGHT_CM} centimeter scale`}
+                : `Water height ${reading.waterLevel} centimeters on a ${selectedTankConfig.heightCm} centimeter scale`}
             >
               <div className="iot-height-scale-marks">
                 {Array.from({ length: 5 }, (_, index) => (
-                  <span key={index}>{Math.round(IOT_TANK_FULL_HEIGHT_CM * (1 - index / 4))}</span>
+                  <span key={index}>{Math.round(selectedTankConfig.heightCm * (1 - index / 4))}</span>
                 ))}
               </div>
               <div className="iot-height-scale-track">
                 <div
                   className="iot-height-scale-fill"
-                  style={{ height: `${reading?.waterLevel == null ? 0 : Math.max(0, Math.min(100, (reading.waterLevel / IOT_TANK_FULL_HEIGHT_CM) * 100))}%` }}
+                  style={{ height: `${reading?.waterLevel == null ? 0 : Math.max(0, Math.min(100, (reading.waterLevel / selectedTankConfig.heightCm) * 100))}%` }}
                 />
               </div>
             </div>
@@ -1695,6 +1793,8 @@ function WaterTankVisual({ value = 0, max = 3.5, width = 150, height = 220, labe
 }
 
 export default function WaterTankLevelMonitor(): JSX.Element {
+  const { hasRole } = useAuth();
+  const canManageTankConfigs = hasRole('admin');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [latestReading, setLatestReading] = useState<MeterGraphReading | null>(null);
@@ -1722,6 +1822,12 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   const [iotTimelineLoading, setIotTimelineLoading] = useState(false);
   const [iotTimelineError, setIotTimelineError] = useState<string | null>(null);
   const [iotLatestReading, setIotLatestReading] = useState<IotTelemetryPoint | null>(null);
+  const [iotLatestReadings, setIotLatestReadings] = useState<IotTelemetryPoint[]>([]);
+  const [iotTankConfigs, setIotTankConfigs] = useState<IotDeviceTankConfig[]>([]);
+  const [iotTankConfigForm, setIotTankConfigForm] = useState<IotDeviceTankConfig | null>(null);
+  const [iotTankConfigLoading, setIotTankConfigLoading] = useState(false);
+  const [iotTankConfigError, setIotTankConfigError] = useState<string | null>(null);
+  const [iotTankConfigSuccess, setIotTankConfigSuccess] = useState<string | null>(null);
   const [iotDevices, setIotDevices] = useState<string[]>([]);
   const [iotLatestError, setIotLatestError] = useState<string | null>(null);
   const [iotDeviceId, setIotDeviceId] = useState('all');
@@ -1771,6 +1877,59 @@ export default function WaterTankLevelMonitor(): JSX.Element {
     });
     iotUptimeRequests.current.set(requestKey, sharedRequest);
     return sharedRequest;
+  };
+
+  const openTankConfiguration = (deviceId: string) => {
+    const existingConfig = iotTankConfigs.find((config) => config.deviceId === deviceId);
+    setIotTankConfigForm(existingConfig ?? {
+      ...DEFAULT_IOT_TANK_CONFIG,
+      deviceId,
+      displayName: deviceId,
+    });
+    setIotTankConfigError(null);
+    setIotTankConfigSuccess(null);
+  };
+
+  const handleTankConfigSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!iotTankConfigForm) {
+      return;
+    }
+
+    try {
+      setIotTankConfigLoading(true);
+      setIotTankConfigError(null);
+      const { data } = await apiService.saveIotDeviceTankConfig(iotTankConfigForm);
+      setIotTankConfigs((configs) => [
+        ...configs.filter((config) => config.deviceId !== data.deviceId),
+        data,
+      ].sort((first, second) => first.displayName.localeCompare(second.displayName)));
+      setIotTankConfigForm(null);
+      setIotTankConfigSuccess(`Tank mapping saved for ${data.deviceId}.`);
+    } catch (error) {
+      setIotTankConfigError(error instanceof Error ? error.message : 'Failed to save tank mapping.');
+    } finally {
+      setIotTankConfigLoading(false);
+    }
+  };
+
+  const handleRemoveTankConfig = async () => {
+    if (!iotTankConfigForm || !window.confirm(`Remove the tank mapping for ${iotTankConfigForm.deviceId}?`)) {
+      return;
+    }
+
+    try {
+      setIotTankConfigLoading(true);
+      setIotTankConfigError(null);
+      await apiService.deleteIotDeviceTankConfig(iotTankConfigForm.deviceId);
+      setIotTankConfigs((configs) => configs.filter((config) => config.deviceId !== iotTankConfigForm.deviceId));
+      setIotTankConfigForm(null);
+      setIotTankConfigSuccess('Tank mapping removed. The device will use the default dimensions.');
+    } catch (error) {
+      setIotTankConfigError(error instanceof Error ? error.message : 'Failed to remove tank mapping.');
+    } finally {
+      setIotTankConfigLoading(false);
+    }
   };
 
   const chartMaxValue = Math.max(
@@ -1895,6 +2054,32 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   }, [activeTab, blynkHistoryRange, blynkHistoryRefresh]);
 
   useEffect(() => {
+    if (activeTab !== 'iot') {
+      return;
+    }
+
+    let active = true;
+    apiService.getIotDeviceTankConfigs()
+      .then(({ data }) => {
+        if (active) {
+          setIotTankConfigs(data);
+          setIotTankConfigError(null);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setIotTankConfigError(
+            loadError instanceof Error ? loadError.message : 'Failed to load tank mappings.'
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  useEffect(() => {
     if (activeTab !== 'iot' || iotDeviceId === 'all') {
       setIotHistoryLoading(false);
       return;
@@ -1911,6 +2096,7 @@ export default function WaterTankLevelMonitor(): JSX.Element {
           setIotHistory(data.readings);
           setIotHistoryLatestReading(data.latestReading);
           setIotLatestReading(data.latestReading);
+          setIotLatestReadings((current) => mergeLatestDeviceReadings(current, data.latestReadings));
           setIotDevices(data.devices);
           setIotLatestError(null);
         }
@@ -1934,16 +2120,17 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   }, [activeTab, iotHistoryRange, iotDeviceId, iotHistoryRefresh]);
 
   useEffect(() => {
-    if (activeTab !== 'iot') {
+    if (activeTab !== 'iot' || iotDeviceId === 'all') {
+      setIotTimelineReadings([]);
+      setIotTimelineLoading(false);
       return;
     }
 
     let active = true;
-    const selectedDeviceId = iotDeviceId === 'all' ? undefined : iotDeviceId;
     setIotTimelineLoading(true);
     setIotTimelineError(null);
 
-    getQueuedIotUptimeReadings(iotTimelineRange, selectedDeviceId)
+    getQueuedIotUptimeReadings(iotTimelineRange, iotDeviceId)
       .then(({ data }) => {
         if (active) {
           setIotTimelineReadings(data.readings);
@@ -1984,6 +2171,9 @@ export default function WaterTankLevelMonitor(): JSX.Element {
         .then(({ data }) => {
           if (active) {
             setIotLatestReading(data.latestReading);
+            setIotLatestReadings((current) => iotDeviceId === 'all'
+              ? data.latestReadings
+              : mergeLatestDeviceReadings(current, data.latestReadings));
             setIotDevices(data.devices);
             setIotLatestError(null);
           }
@@ -2000,6 +2190,7 @@ export default function WaterTankLevelMonitor(): JSX.Element {
         });
     };
 
+    refreshLatestReading();
     const refreshTimer = window.setInterval(refreshLatestReading, 5000);
 
     return () => {
@@ -2009,9 +2200,14 @@ export default function WaterTankLevelMonitor(): JSX.Element {
   }, [activeTab, iotDeviceId]);
 
   const iotDashboardDevice = iotDeviceId === 'all'
-    ? iotLatestReading?.deviceId ?? 'All devices'
+    ? 'All devices'
     : iotDeviceId;
-  const iotLatestDeviceTime = iotLatestReading ? new Date(iotLatestReading.timestamp) : null;
+  const selectedIotReading = iotDeviceId === 'all'
+    ? iotLatestReading
+    : (iotLatestReading?.deviceId === iotDeviceId ? iotLatestReading : null)
+      ?? iotLatestReadings.find((reading) => reading.deviceId === iotDeviceId)
+      ?? null;
+  const iotLatestDeviceTime = selectedIotReading ? new Date(selectedIotReading.timestamp) : null;
 
   return (
     <div className="water-tank-monitor-container">
@@ -2053,13 +2249,13 @@ export default function WaterTankLevelMonitor(): JSX.Element {
               <p>IoT Water Management · {iotDashboardDevice}</p>
             </div>
             <div className="iot-device-header-meta">
-              <span className={`iot-device-status${iotLatestReading ? ' is-live' : ''}`}>
+              <span className={`iot-device-status${selectedIotReading ? ' is-live' : ''}`}>
                 <span aria-hidden="true" />
-                {iotLatestReading ? 'Data Available' : 'Waiting for Telemetry'}
+                {selectedIotReading ? 'Data Available' : 'Waiting for Telemetry'}
               </span>
-              {iotLatestReading && (
-                <time className="iot-device-timestamp" dateTime={iotLatestReading.timestamp}>
-                  <AnalogClock timestamp={iotLatestReading.timestamp} />
+              {selectedIotReading && (
+                <time className="iot-device-timestamp" dateTime={selectedIotReading.timestamp}>
+                  <AnalogClock timestamp={selectedIotReading.timestamp} />
                   <span className="iot-device-time-copy">
                     <span className="iot-device-time-label">Latest device time</span>
                     <strong>
@@ -2087,18 +2283,198 @@ export default function WaterTankLevelMonitor(): JSX.Element {
             <select
               id="iot-selected-device"
               value={iotDeviceId}
-              onChange={(event) => setIotDeviceId(event.currentTarget.value)}
+              onChange={(event) => {
+                const selectedDeviceId = event.currentTarget.value;
+                setIotDeviceId(selectedDeviceId);
+              }}
             >
               <option value="all">All devices</option>
               {iotDevices.map((device) => <option value={device} key={device}>{device}</option>)}
             </select>
+            {canManageTankConfigs && (
+              <button type="button" className="iot-config-button" onClick={() => openTankConfiguration('')}>
+                Add device mapping
+              </button>
+            )}
           </div>
+
+          {iotTankConfigError && <div className="message error" role="alert">{iotTankConfigError}</div>}
+          {iotTankConfigSuccess && <div className="message success" role="status">{iotTankConfigSuccess}</div>}
+          {canManageTankConfigs && iotTankConfigForm && (
+            <form className="iot-tank-config-form" onSubmit={handleTankConfigSubmit}>
+              <div className="iot-tank-config-heading">
+                <div>
+                  <span className="main-tank-global-eyebrow">DEVICE SETUP</span>
+                  <h3>Tank mapping</h3>
+                  <p>Configure how this device’s water readings map to its tank. Water level is treated as depth from the tank bottom.</p>
+                </div>
+                <button
+                  type="button"
+                  className="iot-config-close"
+                  onClick={() => setIotTankConfigForm(null)}
+                  aria-label="Close tank configuration"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="iot-tank-config-fields">
+                <label>
+                  Device ID
+                  <input
+                    value={iotTankConfigForm.deviceId}
+                    onChange={(event) => setIotTankConfigForm({ ...iotTankConfigForm, deviceId: event.currentTarget.value })}
+                    list="iot-device-id-options"
+                    maxLength={100}
+                    required
+                    readOnly={iotTankConfigs.some((config) => config.deviceId === iotTankConfigForm.deviceId)}
+                  />
+                  <datalist id="iot-device-id-options">
+                    {iotDevices.map((knownDeviceId) => <option value={knownDeviceId} key={knownDeviceId} />)}
+                  </datalist>
+                </label>
+                <label>
+                  Display name
+                  <input
+                    value={iotTankConfigForm.displayName}
+                    onChange={(event) => setIotTankConfigForm({ ...iotTankConfigForm, displayName: event.currentTarget.value })}
+                    maxLength={100}
+                    required
+                  />
+                </label>
+                <label>
+                  Tank shape
+                  <select
+                    value={iotTankConfigForm.tankShape}
+                    onChange={(event) => {
+                      const selectedShape = event.currentTarget.value;
+                      if (selectedShape === 'rectangular' || selectedShape === 'cylindrical') {
+                        setIotTankConfigForm({ ...iotTankConfigForm, tankShape: selectedShape });
+                      }
+                    }}
+                  >
+                    <option value="rectangular">Rectangular</option>
+                    <option value="cylindrical">Cylindrical</option>
+                  </select>
+                </label>
+                {iotTankConfigForm.tankShape === 'rectangular' ? (
+                  <>
+                    <label>
+                      Length (cm)
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={iotTankConfigForm.lengthCm ?? ''}
+                        onChange={(event) => setIotTankConfigForm({
+                          ...iotTankConfigForm,
+                          lengthCm: event.currentTarget.value === '' ? null : Number(event.currentTarget.value),
+                        })}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Width (cm)
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={iotTankConfigForm.widthCm ?? ''}
+                        onChange={(event) => setIotTankConfigForm({
+                          ...iotTankConfigForm,
+                          widthCm: event.currentTarget.value === '' ? null : Number(event.currentTarget.value),
+                        })}
+                        required
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <label>
+                    Diameter (cm)
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={iotTankConfigForm.diameterCm ?? ''}
+                      onChange={(event) => setIotTankConfigForm({
+                        ...iotTankConfigForm,
+                        diameterCm: event.currentTarget.value === '' ? null : Number(event.currentTarget.value),
+                      })}
+                      required
+                    />
+                  </label>
+                )}
+                <label>
+                  Tank height (cm)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={iotTankConfigForm.heightCm}
+                    onChange={(event) => setIotTankConfigForm({
+                      ...iotTankConfigForm,
+                      heightCm: event.currentTarget.value === '' ? 0 : Number(event.currentTarget.value),
+                    })}
+                    required
+                  />
+                </label>
+                <label>
+                  Sensor mounting height (cm)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={iotTankConfigForm.sensorHeightCm ?? ''}
+                    onChange={(event) => setIotTankConfigForm({
+                      ...iotTankConfigForm,
+                      sensorHeightCm: event.currentTarget.value === '' ? null : Number(event.currentTarget.value),
+                    })}
+                  />
+                </label>
+                <label>
+                  Capacity override (litres)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={iotTankConfigForm.capacityLitres ?? ''}
+                    onChange={(event) => setIotTankConfigForm({
+                      ...iotTankConfigForm,
+                      capacityLitres: event.currentTarget.value === '' ? null : Number(event.currentTarget.value),
+                    })}
+                  />
+                  <small>Leave blank to calculate capacity from the tank shape and dimensions.</small>
+                </label>
+              </div>
+              <div className="iot-tank-config-actions">
+                {iotTankConfigs.some((config) => config.deviceId === iotTankConfigForm.deviceId) && (
+                  <button
+                    type="button"
+                    className="iot-config-remove"
+                    onClick={handleRemoveTankConfig}
+                    disabled={iotTankConfigLoading}
+                  >
+                    Remove mapping
+                  </button>
+                )}
+                <button type="button" className="iot-config-cancel" onClick={() => setIotTankConfigForm(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="iot-config-save" disabled={iotTankConfigLoading}>
+                  {iotTankConfigLoading ? 'Saving…' : 'Save tank mapping'}
+                </button>
+              </div>
+            </form>
+          )}
 
           {iotHistoryError && <div className="message error" role="alert">{iotHistoryError}</div>}
           {iotLatestError && <div className="message error" role="alert">{iotLatestError}</div>}
 
           <IotTelemetryDashboard
-            reading={iotLatestReading}
+            reading={selectedIotReading}
+            latestReadings={iotLatestReadings}
+            tankConfigs={iotTankConfigs}
+            canManageTankConfigs={canManageTankConfigs}
+            onConfigureTank={openTankConfiguration}
             timelineReadings={iotTimelineReadings}
             timelineRange={iotTimelineRange}
             timelineLoading={iotTimelineLoading}
