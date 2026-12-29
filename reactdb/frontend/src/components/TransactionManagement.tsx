@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { apiService } from '../api';
 import SearchableDropdown from './SearchableDropdown';
 import LoadingSpinner from './LoadingSpinner';
@@ -59,6 +59,8 @@ export default function TransactionManagement({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const formContainerRef = useRef<HTMLDivElement>(null);
+  const descriptionInputRef = useRef<HTMLInputElement>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date-desc' | 'amount-desc' | 'amount-asc'>('date-desc');
@@ -196,6 +198,13 @@ export default function TransactionManagement({
     }
   }, [preselectedRoomNumber]);
 
+  useEffect(() => {
+    if (showForm) {
+      formContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      descriptionInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [showForm, editingTransaction]);
+
   // Handle form submit
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -320,6 +329,20 @@ export default function TransactionManagement({
     }
 
     return 'stat-badge total';
+  };
+
+  const getTransactionAmountClassName = (transactionType?: string): string => {
+    const normalizedType = String(transactionType || '').trim().toLowerCase();
+
+    if (normalizedType === 'income') {
+      return 'text-right transaction-amount income';
+    }
+
+    if (isExpenseType(normalizedType)) {
+      return 'text-right transaction-amount expense';
+    }
+
+    return 'text-right transaction-amount';
   };
 
   const yearlyExpenseReport = useMemo(() => {
@@ -1241,26 +1264,27 @@ export default function TransactionManagement({
             onClick={() => setViewMode('list')}
             title="List view"
           >
-            📋 List
+            List view
           </button>
           <button
             className={`btn ${viewMode === 'category' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setViewMode('category')}
             title="Category-wise view"
           >
-            🏷️ Category
+            By category
           </button>
         </div>
       </div>
 
       {showForm && (
-        <div className="form-container">
+        <div className="form-container" ref={formContainerRef}>
           <div className="transaction-form-heading">
             <span>{editingTransaction ? 'UPDATE RECORD' : 'NEW RECORD'}</span>
             <h3>{editingTransaction ? 'Edit Transaction' : 'Add New Transaction'}</h3>
           </div>
           <form onSubmit={handleSubmit}>
             <input
+              ref={descriptionInputRef}
               type="text"
               placeholder="Description"
               value={formData.description}
@@ -1327,8 +1351,8 @@ export default function TransactionManagement({
           <p>No transactions found.</p>
         </div>
       ) : viewMode === 'list' ? (
-        <div className="table-responsive">
-          <table className="data-table">
+        <div className="table-responsive transaction-list-wrapper">
+          <table className="data-table transaction-list-table">
             <thead>
               <tr>
                 <th>Description</th>
@@ -1341,11 +1365,11 @@ export default function TransactionManagement({
             <tbody>
               {filteredTransactions.map((transaction) => (
                 <tr key={transaction.id}>
-                  <td>{transaction.description}</td>
-                  <td>{transaction.transactionType?.transactionType || 'Unknown'}</td>
-                  <td>{new Date(transaction.transactionDate).toLocaleDateString()}</td>
-                  <td className="text-right">{formatAmount(transaction.amount)}</td>
-                  <td className="actions">
+                  <td data-label="Description"><span className="transaction-description-value">{transaction.description}</span></td>
+                  <td data-label="Type">{transaction.transactionType?.transactionType || 'Unknown'}</td>
+                  <td data-label="Date"><span className="transaction-date-value">{new Date(transaction.transactionDate).toLocaleDateString()}</span></td>
+                  <td data-label="Amount (₹)" className={getTransactionAmountClassName(transaction.transactionType?.transactionType)}><span className="transaction-amount-value">{formatAmount(transaction.amount)}</span></td>
+                  <td data-label="Actions" className="actions">
                     <button className="btn btn-sm btn-info" onClick={() => handleEdit(transaction)}>
                       Edit
                     </button>
@@ -1388,8 +1412,8 @@ export default function TransactionManagement({
                   <span className={getCategoryTotalBadgeClassName(groupedData.type)}>Total: ₹{formatAmount(groupedData.total)}</span>
                 </div>
               </div>
-              <div className="table-responsive">
-                <table className="data-table">
+              <div className="table-responsive transaction-list-wrapper">
+                <table className="data-table transaction-list-table">
                   <thead>
                     <tr>
                       <th>Description</th>
@@ -1401,10 +1425,10 @@ export default function TransactionManagement({
                   <tbody>
                     {groupedData.transactions.map((transaction) => (
                       <tr key={transaction.id}>
-                        <td>{transaction.description}</td>
-                        <td>{new Date(transaction.transactionDate).toLocaleDateString()}</td>
-                        <td className="text-right">{formatAmount(transaction.amount)}</td>
-                        <td className="actions">
+                        <td data-label="Description"><span className="transaction-description-value">{transaction.description}</span></td>
+                        <td data-label="Date"><span className="transaction-date-value">{new Date(transaction.transactionDate).toLocaleDateString()}</span></td>
+                        <td data-label="Amount (₹)" className={getTransactionAmountClassName(transaction.transactionType?.transactionType)}><span className="transaction-amount-value">{formatAmount(transaction.amount)}</span></td>
+                        <td data-label="Actions" className="actions">
                           <svg
                               onClick={() => handleEdit(transaction)}
                               xmlns="http://www.w3.org/2000/svg"
