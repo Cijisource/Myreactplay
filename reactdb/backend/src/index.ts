@@ -4457,7 +4457,7 @@ app.post('/api/occupancy/checkin', async (req: Request, res: Response) => {
 app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), async (req: Request, res: Response) => {
   try {
     const { occupancyId } = req.params;
-    const { roomId, rentFixed, roomRent, depositReceived, advanceAmount } = req.body;
+    const { roomId, rentFixed, roomRent, depositReceived, advanceAmount, checkOutDate } = req.body;
     const incomingRentValue = rentFixed ?? roomRent ?? null;
     const incomingDepositValue = depositReceived ?? advanceAmount ?? null;
 
@@ -4482,15 +4482,20 @@ app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), asyn
       return res.status(400).json({ error: 'Advance amount must be a valid non-negative number' });
     }
 
-    if (rentValue === null && depositValue === null) {
-      return res.status(400).json({ error: 'At least one of rentFixed or depositReceived must be provided' });
+    const incomingCheckoutDate = typeof checkOutDate === 'string' ? checkOutDate.trim() : '';
+    if (incomingCheckoutDate && !/^\d{4}-\d{2}-\d{2}$/.test(incomingCheckoutDate)) {
+      return res.status(400).json({ error: 'Checkout date must be in YYYY-MM-DD format' });
+    }
+
+    if (rentValue === null && depositValue === null && !incomingCheckoutDate) {
+      return res.status(400).json({ error: 'At least one occupancy value must be provided' });
     }
 
     const occupancyCheck = await pool
       .request()
       .input('occupancyId', sql.Int, occupancyIdNum)
       .query(`
-        SELECT Id, RoomId, RentFixed, DepositReceived
+        SELECT Id, RoomId, RentFixed, DepositReceived, CheckInDate, CheckOutDate
         FROM Occupancy
         WHERE Id = @occupancyId
       `);
@@ -4503,6 +4508,22 @@ app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), asyn
     const effectiveRoomId = roomId !== undefined && roomId !== null && roomId !== '' ? Number(roomId) : Number(occupancy.RoomId);
     const effectiveRent = rentValue !== null ? rentValue : Number(occupancy.RentFixed || 0);
     const effectiveDeposit = depositValue !== null ? depositValue : Number(occupancy.DepositReceived || 0);
+
+    if (incomingCheckoutDate) {
+      const checkInDate = typeof occupancy.CheckInDate === 'string'
+        ? occupancy.CheckInDate.trim().slice(0, 10)
+        : '';
+      if (checkInDate && incomingCheckoutDate < checkInDate) {
+        return res.status(400).json({ error: 'Checkout date cannot be before the check-in date' });
+      }
+
+      const existingCheckoutDate = occupancy.CheckOutDate
+        ? String(occupancy.CheckOutDate).trim().slice(0, 10)
+        : '';
+      if (existingCheckoutDate && incomingCheckoutDate <= existingCheckoutDate) {
+        return res.status(400).json({ error: 'Checkout date must be later than the current checkout date' });
+      }
+    }
 
     const shouldUpdateRoomRent = rentValue !== null && Number.isFinite(effectiveRoomId) && effectiveRoomId > 0;
 
@@ -4531,11 +4552,24 @@ app.put('/api/occupancy/:occupancyId', verifyToken, requireRole(['admin']), asyn
         `);
     }
 
+    if (incomingCheckoutDate) {
+      await pool
+        .request()
+        .input('occupancyId', sql.Int, occupancyIdNum)
+        .input('checkOutDate', sql.NChar(10), incomingCheckoutDate)
+        .query(`
+          UPDATE Occupancy
+          SET CheckOutDate = @checkOutDate,
+              UpdatedDate = GETUTCDATE()
+          WHERE Id = @occupancyId
+        `);
+    }
+
     if (result.rowsAffected[0] === 0) {
       return res.status(404).json({ error: 'Occupancy record not found' });
     }
 
-    res.json({ message: 'Occupancy rent and advance updated successfully' });
+    res.json({ message: 'Occupancy details updated successfully' });
   } catch (error) {
     console.error('Update occupancy rent/advance error:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);

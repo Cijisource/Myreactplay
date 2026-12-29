@@ -690,6 +690,22 @@
   font-weight: 600;
 }
 
+.tenant-name-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #94a3b8;
+  text-underline-offset: 3px;
+}
+
+.tenant-name-link:hover {
+  color: #2563eb;
+  text-decoration-color: #2563eb;
+}
+
 .tenant-contact {
   color: #667eea;
 }

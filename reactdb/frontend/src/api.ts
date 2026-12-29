@@ -747,7 +747,7 @@ export const apiService = {
     });
   },
   updateRoom: (roomId: number, data: { rent: number }) => api.put(`/rooms/${roomId}`, data),
-  updateOccupancy: (occupancyId: number, data: { roomId?: number; rentFixed?: number; roomRent?: number; depositReceived?: number; advanceAmount?: number }) => api.put(`/occupancy/${occupancyId}`, data),
+  updateOccupancy: (occupancyId: number, data: { roomId?: number; rentFixed?: number; roomRent?: number; depositReceived?: number; advanceAmount?: number; checkOutDate?: string }) => api.put(`/occupancy/${occupancyId}`, data),
 
   // Service Details APIs
   getServiceDetails: () => api.get('/services/details'),

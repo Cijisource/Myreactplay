@@ -3,6 +3,7 @@ import { apiService, getFileUrl, getRentalPaymentProofUrl } from '../api';
 import { getOccupancyLinks } from '../api';
 import LoadingSpinner from './LoadingSpinner';
 import RoomOccupancy from './RoomOccupancy';
+import SearchableDropdown from './SearchableDropdown';
 import './RoomManagement.css';
 
 interface Room {
@@ -76,7 +77,7 @@ export default function RoomManagement(): JSX.Element {
   const [tenantDetailTabs, setTenantDetailTabs] = useState<Record<number, 'overview' | 'rental' | 'deposit' | 'eb' | 'tenant' | 'photos'>>({});
   const [tenantDetailData, setTenantDetailData] = useState<Record<number, TenantDetailTabState>>({});
   const [tenantProofData, setTenantProofData] = useState<Record<number, TenantProofTabState>>({});
-  const [editingRoomValues, setEditingRoomValues] = useState<Record<number, { rent: string; advance: string }>>({});
+  const [editingRoomValues, setEditingRoomValues] = useState<Record<number, { rent: string; advance: string; checkoutDate: string }>>({});
   const [savingRoomDetails, setSavingRoomDetails] = useState<Record<number, boolean>>({});
   const [roomDetailError, setRoomDetailError] = useState<string | null>(null);
   const [roomDetailSuccess, setRoomDetailSuccess] = useState<string | null>(null);
@@ -360,22 +361,27 @@ export default function RoomManagement(): JSX.Element {
     const targetTenant = room.tenantHistory.find((tenant) => tenant.occupancyId === selectedTenantOccupancyId)
       ?? room.tenantHistory.find((tenant) => tenant.isActive)
       ?? room.tenantHistory[0];
+    const checkoutDate = targetTenant?.checkOutDate
+      ? String(targetTenant.checkOutDate).split('T')[0]
+      : '';
 
     setEditingRoomValues(prev => ({
       ...prev,
       [room.id]: {
         rent: String(room.roomRent || 0),
-        advance: String(targetTenant?.advanceCollected ?? 0)
+        advance: String(targetTenant?.advanceCollected ?? 0),
+        checkoutDate
       }
     }));
   };
 
-  const updateEditingRoomValue = (roomId: number, field: 'rent' | 'advance', value: string) => {
+  const updateEditingRoomValue = (roomId: number, field: 'rent' | 'advance' | 'checkoutDate', value: string) => {
     setEditingRoomValues(prev => ({
       ...prev,
       [roomId]: {
         rent: prev[roomId]?.rent ?? String(rooms.find(room => room.id === roomId)?.roomRent ?? 0),
         advance: prev[roomId]?.advance ?? '0',
+        checkoutDate: prev[roomId]?.checkoutDate ?? '',
         [field]: value
       }
     }));
@@ -388,6 +394,11 @@ export default function RoomManagement(): JSX.Element {
 
     const roomRentValue = Number(editingRoomValues[room.id]?.rent ?? room.roomRent);
     const advanceValue = Number(editingRoomValues[room.id]?.advance ?? targetTenant?.advanceCollected ?? 0);
+    const checkoutDateValue = editingRoomValues[room.id]?.checkoutDate?.trim() ?? '';
+    const originalCheckoutDate = targetTenant?.checkOutDate
+      ? String(targetTenant.checkOutDate).slice(0, 10)
+      : '';
+    const hasCheckoutDateExtension = !!checkoutDateValue && checkoutDateValue !== originalCheckoutDate;
 
     if (!Number.isFinite(roomRentValue) || roomRentValue < 0) {
       setRoomDetailError('Room rent must be a valid non-negative number');
@@ -397,6 +408,23 @@ export default function RoomManagement(): JSX.Element {
     if (!Number.isFinite(advanceValue) || advanceValue < 0) {
       setRoomDetailError('Advance must be a valid non-negative number');
       return;
+    }
+
+    if (hasCheckoutDateExtension) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(checkoutDateValue)) {
+        setRoomDetailError('Checkout date must be a valid date');
+        return;
+      }
+
+      if (targetTenant?.checkInDate && checkoutDateValue < targetTenant.checkInDate.slice(0, 10)) {
+        setRoomDetailError('Checkout date cannot be before the check-in date');
+        return;
+      }
+
+      if (targetTenant?.checkOutDate && checkoutDateValue <= targetTenant.checkOutDate.slice(0, 10)) {
+        setRoomDetailError('Checkout date must be later than the current checkout date');
+        return;
+      }
     }
 
     setSavingRoomDetails(prev => ({ ...prev, [room.id]: true }));
@@ -410,7 +438,8 @@ export default function RoomManagement(): JSX.Element {
           rentFixed: roomRentValue,
           roomRent: roomRentValue,
           depositReceived: advanceValue,
-          advanceAmount: advanceValue
+          advanceAmount: advanceValue,
+          checkOutDate: hasCheckoutDateExtension ? checkoutDateValue : undefined
         });
       }
 
@@ -421,12 +450,17 @@ export default function RoomManagement(): JSX.Element {
             ...item,
             roomRent: roomRentValue,
             tenantHistory: item.tenantHistory.map(tenant => tenant.occupancyId === targetTenant?.occupancyId
-              ? { ...tenant, rentFixed: roomRentValue, advanceCollected: advanceValue }
+              ? {
+                  ...tenant,
+                  rentFixed: roomRentValue,
+                  advanceCollected: advanceValue,
+                  checkOutDate: checkoutDateValue || tenant.checkOutDate
+                }
               : tenant)
           }
         : item));
 
-      setRoomDetailSuccess('Room rent and advance updated successfully');
+      setRoomDetailSuccess('Room rent, advance, and checkout date updated successfully');
       setEditingRoomValues(prev => {
         const next = { ...prev };
         delete next[room.id];
@@ -1127,22 +1161,17 @@ export default function RoomManagement(): JSX.Element {
           <label className="search-label">Select Room</label>
           <span className="selected-room-meta">{filteredRooms.length} room(s)</span>
         </div>
-        <select
-          className="room-select"
+        <SearchableDropdown
+          inputId="room-management-room"
           value={selectedRoomId}
-          onChange={(e) => handleRoomSelect(e.target.value === '' ? '' : Number(e.target.value))}
-          aria-label="Select a room"
-        >
-          {filteredRooms.length === 0 ? (
-            <option value="">No rooms match your filters</option>
-          ) : (
-            filteredRooms.map(room => (
-              <option key={room.id} value={room.id}>
-                {getRoomEntryLabel(room)}
-              </option>
-            ))
-          )}
-        </select>
+          onChange={(option) => handleRoomSelect(option.id === '' ? '' : Number(option.id))}
+          options={filteredRooms.map(room => ({
+            id: room.id,
+            label: getRoomEntryLabel(room)
+          }))}
+          placeholder={filteredRooms.length === 0 ? 'No rooms match your filters' : 'Select a room'}
+          searchPlaceholder="Search room..."
+        />
       </div>
 
       {(tenantModalLoading || tenantModalError || selectedTenant) && (
@@ -1262,6 +1291,26 @@ export default function RoomManagement(): JSX.Element {
                   />
                 ) : (
                   <strong>{formatCurrency(selectedRoom.tenantHistory.find(t => t.isActive)?.advanceCollected ?? selectedRoom.tenantHistory[0]?.advanceCollected ?? 0)}</strong>
+                )}
+              </div>
+              <div className="selected-room-stat">
+                <span>Checkout date</span>
+                {editingRoomValues[selectedRoom.id] ? (
+                  <input
+                    type="date"
+                    value={editingRoomValues[selectedRoom.id].checkoutDate}
+                    min={selectedRoomTenant?.checkOutDate?.slice(0, 10)
+                      ? (() => {
+                          const current = new Date(`${selectedRoomTenant.checkOutDate.slice(0, 10)}T00:00:00`);
+                          current.setDate(current.getDate() + 1);
+                          return current.toISOString().split('T')[0];
+                        })()
+                      : selectedRoomTenant?.checkInDate?.slice(0, 10) || undefined}
+                    onChange={(e) => updateEditingRoomValue(selectedRoom.id, 'checkoutDate', e.target.value)}
+                    className="inline-edit-input"
+                  />
+                ) : (
+                  <strong>{selectedRoomTenant?.checkOutDate ? formatDate(selectedRoomTenant.checkOutDate) : 'Ongoing'}</strong>
                 )}
               </div>
               <div className="selected-room-stat">

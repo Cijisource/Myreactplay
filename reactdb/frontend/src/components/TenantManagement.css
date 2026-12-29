@@ -2896,6 +2896,33 @@
   box-shadow: 0 5px 16px rgba(15, 23, 42, 0.06);
 }
 
+.tenant-management-container .tenant-edit-form-card,
+.tenant-management-container .tenant-create-form-card {
+  overflow: hidden;
+  padding: 0;
+  border-color: #dbeafe;
+  background: #f8fafc;
+}
+
+.tenant-management-container .tenant-edit-form-card > h3,
+.tenant-management-container .tenant-create-form-card > h3 {
+  margin: 0;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+  font-size: 1.05rem;
+  letter-spacing: 0;
+}
+
+.tenant-management-container .tenant-edit-form-card .tenant-form-edit {
+  gap: 0.75rem;
+}
+
+.tenant-management-container .tenant-create-form-card .tenant-form-create {
+  gap: 0.75rem;
+}
+
 @media (max-width: 768px) {
   .tenant-management-container {
     padding: 10px;

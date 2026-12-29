@@ -159,7 +159,7 @@ export default function TenantForm({
 }: TenantFormProps) {
   const getDefaultCheckoutDate = (baseDate?: string): string => {
     const date = baseDate ? new Date(baseDate) : new Date();
-    date.setMonth(date.getMonth() + 3);
+    date.setMonth(date.getMonth() + 9);
     return date.toISOString().split('T')[0];
   };
   const tenantRoomIds = tenant?.roomIds?.length
@@ -523,33 +523,22 @@ export default function TenantForm({
     });
   };
 
-  const handleMultiRoomSelectChange = (
-    e: React.ChangeEvent<HTMLSelectElement>
-  ) => {
-    const selectedRoomIds = Array.from(e.target.selectedOptions).map((option) => option.value);
+  const handleRoomCheckboxChange = (roomId: string, checked: boolean) => {
+    const selectedRoomIds = checked
+      ? [...formData.roomIds.filter((selectedId) => selectedId !== roomId), roomId]
+      : formData.roomIds.filter((selectedId) => selectedId !== roomId);
+
     const today = new Date().toISOString().split('T')[0];
-
-    setFormData((prev) => {
-      const nextData = {
-        ...prev,
-        roomIds: selectedRoomIds,
-        roomRent: selectedRoomIds.length > 0
-          ? (prev.roomRent || String(vacantRooms.find((room) => String(room.id) === selectedRoomIds[0])?.rent || 0))
-          : '',
-        checkInDate: selectedRoomIds.length > 0
-          ? (prev.checkInDate || today)
-          : '',
-      };
-
-      if (!tenant?.id && selectedRoomIds.length > 0) {
-        const previousDefault = getDefaultCheckoutDate(prev.checkInDate || today);
-        if (!prev.checkOutDate || prev.checkOutDate === previousDefault) {
-          nextData.checkOutDate = getDefaultCheckoutDate(nextData.checkInDate || today);
-        }
-      }
-
-      return nextData;
-    });
+    setFormData((prev) => ({
+      ...prev,
+      roomIds: selectedRoomIds,
+      roomRent: selectedRoomIds.length > 0
+        ? (prev.roomRent || String(vacantRooms.find((room) => String(room.id) === selectedRoomIds[0])?.rent || 0))
+        : '',
+      checkInDate: selectedRoomIds.length > 0
+        ? (prev.checkInDate || today)
+        : '',
+    }));
   };
 
   const handleSelectCity = (city: string) => {
@@ -1169,7 +1158,7 @@ export default function TenantForm({
   };
 
   const formContent = (
-    <form onSubmit={handleSubmit} className="tenant-form">
+    <form onSubmit={handleSubmit} className={`tenant-form ${tenant ? 'tenant-form-edit' : 'tenant-form-create'}`}>
       {error && <div className="form-error">{error}</div>}
       {uploadProgress > 0 && uploadProgress < 100 && (
         <div className="upload-progress">
@@ -1183,9 +1172,42 @@ export default function TenantForm({
         </div>
       )}
 
+      {tenant && (
+        <div className="tenant-edit-intro">
+          <div className="tenant-edit-avatar" aria-hidden="true">
+            {tenant.photoUrl ? (
+              <img src={getFileUrl(tenant.photoUrl)} alt="" />
+            ) : (
+              (tenant.name || 'T').trim().charAt(0).toUpperCase()
+            )}
+          </div>
+          <div className="tenant-edit-intro-copy">
+            <span className="tenant-edit-eyebrow">Tenant profile</span>
+            <strong>{tenant.name || 'Tenant'}</strong>
+            <span>Update contact information, room assignment, and documents.</span>
+          </div>
+        </div>
+      )}
+      {!tenant && (
+        <div className="tenant-create-intro">
+          <span className="tenant-create-icon" aria-hidden="true">+</span>
+          <div>
+            <span className="tenant-create-eyebrow">NEW TENANT PROFILE</span>
+            <strong>Tenant details</strong>
+            <span>Add contact information, a room assignment, and supporting documents.</span>
+          </div>
+        </div>
+      )}
+
       {/* Basic Information */}
       <div className="form-section">
-        <h3>Basic Information</h3>
+        <div className="tenant-form-section-heading">
+          <span className="tenant-form-section-number">01</span>
+          <div>
+            <h3>Personal information</h3>
+            <p>Enter the tenant’s name and contact details.</p>
+          </div>
+        </div>
 
         {!tenant && (
           <div className="aadhaar-ocr">
@@ -1214,63 +1236,65 @@ export default function TenantForm({
           </div>
         )}
 
-        <div className="form-group">
-          <label htmlFor="name">Name *</label>
-          <input
-            id="name"
-            type="text"
-            name="name"
-            value={formData.name}
-            onChange={handleInputChange}
-            placeholder="Enter tenant name"
-            disabled={loading || isReadingAadhaar}
-            required
-          />
-        </div>
+        <div className="form-row tenant-contact-row">
+          <div className="form-group">
+            <label htmlFor="name">Name *</label>
+            <input
+              id="name"
+              type="text"
+              name="name"
+              value={formData.name}
+              onChange={handleInputChange}
+              placeholder="Enter tenant name"
+              disabled={loading || isReadingAadhaar}
+              required
+            />
+          </div>
 
-        <div className="form-group">
-          <label htmlFor="phone">
-            Phone Number *
+          <div className="form-group">
+            <label htmlFor="phone">
+              Phone Number *
+              {isCheckingPhone && (
+                <span className="validation-loading" title="Checking database...">
+                  ⟳
+                </span>
+              )}
+              {!isCheckingPhone && formData.phone.trim() && !phoneError && (
+                <span className="validation-success" title="Phone number is valid and available">
+                  ✓
+                </span>
+              )}
+            </label>
+            <input
+              id="phone"
+              type="tel"
+              name="phone"
+              value={formData.phone}
+              onChange={handleInputChange}
+              placeholder="Enter phone number (exactly 10 digits)"
+              disabled={loading || isReadingAadhaar}
+              required
+              className={phoneError ? 'input-error' : formData.phone.trim() && !isCheckingPhone && !phoneError ? 'input-success' : ''}
+            />
+            {phoneError && (
+              <div className="validation-error-message">
+                ✗ {phoneError}
+              </div>
+            )}
             {isCheckingPhone && (
-              <span className="validation-loading" title="Checking database...">
-                ⟳
-              </span>
+              <div className="validation-checking-message">
+                Checking phone number...
+              </div>
             )}
-            {!isCheckingPhone && formData.phone.trim() && !phoneError && (
-              <span className="validation-success" title="Phone number is valid and available">
-                ✓
-              </span>
+            {!phoneError && formData.phone.trim() && !isCheckingPhone && (
+              <div className="validation-success-message">
+                ✓ Phone number is valid and available
+              </div>
             )}
-          </label>
-          <input
-            id="phone"
-            type="tel"
-            name="phone"
-            value={formData.phone}
-            onChange={handleInputChange}
-            placeholder="Enter phone number (exactly 10 digits)"
-            disabled={loading || isReadingAadhaar}
-            required
-            className={phoneError ? 'input-error' : formData.phone.trim() && !isCheckingPhone && !phoneError ? 'input-success' : ''}
-          />
-          {phoneError && (
-            <div className="validation-error-message">
-              ✗ {phoneError}
-            </div>
-          )}
-          {isCheckingPhone && (
-            <div className="validation-checking-message">
-              Checking phone number...
-            </div>
-          )}
-          {!phoneError && formData.phone.trim() && !isCheckingPhone && (
-            <div className="validation-success-message">
-              ✓ Phone number is valid and available
-            </div>
-          )}
+          </div>
         </div>
 
-            <div className="form-row">
+        <div className="form-row tenant-contact-row">
               <div className="form-group city-autocomplete-container" onClick={handleClickOutside}>
                 <label htmlFor="city">
                   City *
@@ -1320,23 +1344,30 @@ export default function TenantForm({
                   required
                 />
               </div>
-            </div>
+        </div>
+      </div>
 
-            {/* Occupancy Fields - Shown for both new and existing tenants */}
-            <>
+      {/* Occupancy Fields - Shown for both new and existing tenants */}
+      <div className="form-section tenant-stay-section">
+        <div className="tenant-form-section-heading">
+          <span className="tenant-form-section-number">02</span>
+          <div>
+            <h3>Room &amp; stay</h3>
+            <p>Assign a room and enter the occupancy dates.</p>
+          </div>
+        </div>
+        <>
               <div className="form-group">
                 <label htmlFor="roomId">Room {!tenant?.id && '(Optional - leave blank to add tenant without occupancy)'}</label>
                 {tenant?.id ? (
                   <>
-                    <select
-                      id="roomId"
-                      name="roomIds"
-                      multiple
-                      value={formData.roomIds}
-                      onChange={handleMultiRoomSelectChange}
-                      disabled={loading || isLoadingRooms || vacantRooms.length === 0}
-                    >
-                      {vacantRooms.map((room) => {
+                    <div className="tenant-room-multi-panel" id="roomId">
+                      <div className="tenant-room-multi-header">
+                        <span>Available rooms</span>
+                        <strong>{formData.roomIds.length} selected</strong>
+                      </div>
+                      <div className="tenant-room-multi-list">
+                        {vacantRooms.map((room) => {
                         let ageInfo = '';
                         if (room.daysVacant !== null && room.daysVacant !== undefined) {
                           const days = room.daysVacant;
@@ -1361,18 +1392,43 @@ export default function TenantForm({
                           ? `Last tenant: ${room.lastTenantName} (${room.lastTenantPhone || 'N/A'}) | Checked out: ${room.lastCheckOutDate || 'N/A'} | Vacant for ${room.daysVacant || 0} days | Status: ${room.vacancyStatus}`
                           : 'This room has never been occupied';
                         return (
-                          <option key={room.id} value={room.id} title={tooltipText}>
-                            Room {room.number} - ₹{room.rent} ({room.beds} bed{room.beds !== 1 ? 's' : ''}){ageInfo}
-                          </option>
+                          <label
+                            key={room.id}
+                            className={`tenant-room-multi-option ${formData.roomIds.includes(String(room.id)) ? 'selected' : ''}`}
+                            title={tooltipText}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={formData.roomIds.includes(String(room.id))}
+                              onChange={(event) => handleRoomCheckboxChange(String(room.id), event.target.checked)}
+                              disabled={loading || isLoadingRooms}
+                            />
+                            <span className="tenant-room-option-content">
+                              <span className="tenant-room-option-main">
+                                <strong>Room {room.number}</strong>
+                                <span>₹{room.rent} / month</span>
+                              </span>
+                              <span className="tenant-room-option-meta">
+                                <span className="tenant-room-option-beds">{room.beds} bed{room.beds !== 1 ? 's' : ''}</span>
+                                {ageInfo && (
+                                  <span className="tenant-room-option-status">
+                                    {ageInfo.replace(/^ \| /, '')}
+                                  </span>
+                                )}
+                              </span>
+                            </span>
+                          </label>
                         );
-                      })}
-                    </select>
-                    <p className="field-hint">Hold Ctrl (or Cmd on Mac) to select multiple rooms.</p>
+                        })}
+                      </div>
+                    </div>
+                    <p className="field-hint">Choose one or more rooms for this tenant.</p>
                   </>
                 ) : (
                   <select
                     id="roomId"
                     name="roomId"
+                    className="tenant-room-single-select"
                     value={formData.roomId}
                     onChange={handleSelectChange}
                     disabled={loading || isLoadingRooms || vacantRooms.length === 0}
@@ -1484,16 +1540,22 @@ export default function TenantForm({
                     ? roomSelectionChanged && formData.roomIds.length > 0
                       ? 'A checkout date is required when assigning room(s).'
                       : 'Leave unchanged to keep the current occupancy dates.'
-                    : 'Defaults to 3 months from today for new tenants.'}
+                    : 'Defaults to 9 months from today for new tenants.'}
                 </p>
-              </div>
-            </>
-          </div>
+        </div>
+        </>
+      </div>
 
           {/* Photo Upload Section */}
           <div className="form-section">
             <div className="section-header">
-              <h3>Tenant Photos {tenant && '(Click to update)'}</h3>
+              <div className="tenant-form-section-heading">
+                <span className="tenant-form-section-number">03</span>
+                <div>
+                  <h3>Tenant photos</h3>
+                  <p>{tenant ? 'Review existing photos or add and replace images.' : 'Add clear photos to the tenant profile.'}</p>
+                </div>
+              </div>
               <span className="count-badge">{photos.length + replacementPhotos.size + (existingPhotos.length - deletedPhotoFields.size)} / {MAX_PHOTOS}</span>
             </div>
 
@@ -1619,7 +1681,13 @@ export default function TenantForm({
           {/* Proof Upload Section */}
           <div className="form-section">
             <div className="section-header">
-              <h3>Proof Documents {tenant && '(Click to update)'}</h3>
+              <div className="tenant-form-section-heading">
+                <span className="tenant-form-section-number">04</span>
+                <div>
+                  <h3>Proof documents</h3>
+                  <p>{tenant ? 'Review existing documents or add and replace proofs.' : 'Add identity or supporting proof documents.'}</p>
+                </div>
+              </div>
               <span className="count-badge">{proofs.length + replacementProofs.size + (existingProofs.length - deletedProofFields.size)} / {MAX_PROOFS}</span>
             </div>
 

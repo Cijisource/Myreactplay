@@ -720,7 +720,7 @@ export default function TenantManagement({
 
       {/* Add Tenant Form Card */}
       {showForm && !editingTenant && (
-        <div className="tenant-form-card" ref={addFormRef}>
+        <div className="tenant-form-card tenant-create-form-card" ref={addFormRef}>
           <h3>Add New Tenant</h3>
           <TenantForm
             tenant={null}
@@ -734,8 +734,8 @@ export default function TenantManagement({
 
       {/* Edit Tenant Form Card */}
       {showForm && editingTenant && (
-        <div className="tenant-form-card" ref={editFormRef}>
-          <h3>Edit Tenant - {editingTenant.name}</h3>
+        <div className="tenant-form-card tenant-edit-form-card" ref={editFormRef}>
+          <h3>Edit tenant profile</h3>
           <TenantForm
             tenant={editingTenant}
             onSubmit={handleFormSubmit}
@@ -893,18 +893,6 @@ export default function TenantManagement({
         </>
       )}
 
-      {/* Edit Tenant Form Card */}
-      {showForm && editingTenant && (
-        <div className="tenant-form-card">
-          <h3>Edit Tenant - {editingTenant.name}</h3>
-          <TenantForm
-            tenant={editingTenant}
-            onSubmit={handleFormSubmit}
-            onCancel={handleFormClose}
-            cardMode={true}
-          />
-        </div>
-      )}
     </div>
   );
 }

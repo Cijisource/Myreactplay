@@ -13,6 +13,7 @@ import ComplaintsManagement from './components/ComplaintsManagement';
 import LoginScreen from './components/LoginScreen';
 import UserManagement from './components/UserManagement';
 import RoleManagement from './components/RoleManagement';
+import ScreenAccessManagement from './components/ScreenAccessManagement';
 import TransactionManagement from './components/TransactionManagement';
 import StockManagement from './components/StockManagement';
 import GuestCheckinManagement from './components/GuestCheckinManagement';
@@ -30,7 +31,7 @@ import type { SearchField } from './components/TenantSearchFilters';
 import Chat from './components/Chat';
 import NotificationCenter from './components/NotificationCenter';
 
-type Page = 'home' | 'chat' | 'diagnostic' | 'release-notes' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
+type Page = 'home' | 'chat' | 'diagnostic' | 'release-notes' | 'rental-collection' | 'tenants' | 'occupancy' | 'daily-status' | 'cleaning-status' | 'room-management' | 'room-register' | 'complaints' | 'active-sessions' | 'users' | 'roles' | 'screen-access' | 'transactions' | 'stock' | 'guest-checkin' | 'misc-uploads' | 'consumption' | 'water-tank-monitor' | 'electricity-charges';
 
 type NavItem = {
   page: Page;
@@ -61,9 +62,10 @@ const SCREEN_ROLES: Record<Page, string[]> = {
   'active-sessions': ['admin'],
   users: ['admin'],
   roles: ['admin'],
+  'screen-access': ['admin'],
   transactions: ['admin', 'manager', 'accountant'],
   stock: ['admin', 'manager', 'inventory_manager'],
-  'guest-checkin': ['admin', 'manager', 'maintenance', 'property_manager'],
+  'guest-checkin': ['admin', 'manager', 'maintenance', 'property_manager', 'utilities_manager'],
   'misc-uploads': ['admin', 'manager', 'maintenance', 'property_manager'],
   consumption: ['admin', 'manager', 'utilities_manager'],
   'water-tank-monitor': ['admin', 'manager', 'utilities_manager'],
@@ -117,6 +119,7 @@ const NAV_GROUPS: NavGroup[] = [
       { page: 'active-sessions', label: 'Active Sessions', roles: SCREEN_ROLES['active-sessions'] },
       { page: 'users', label: 'Users', roles: SCREEN_ROLES.users },
       { page: 'roles', label: 'Roles & Access', roles: SCREEN_ROLES.roles },
+      { page: 'screen-access', label: 'Screen Access', roles: SCREEN_ROLES['screen-access'] },
       { page: 'stock', label: 'Stock', roles: SCREEN_ROLES.stock },
       { page: 'diagnostic', label: 'Diagnostic', roles: SCREEN_ROLES.diagnostic },
       { page: 'release-notes', label: 'Release Notes', roles: SCREEN_ROLES['release-notes'] }
@@ -590,6 +593,25 @@ function AppContent() {
       return (
         <ProtectedRoute requiredRoles={SCREEN_ROLES.roles}>
           <RoleManagement />
+        </ProtectedRoute>
+      );
+    }
+
+    if (currentPage === 'screen-access') {
+      const screenAccessGroups = NAV_GROUPS.map((group) => ({
+        label: group.label,
+        screens: group.items.map((item) => ({
+          label: item.label,
+          roles: item.roles
+        })).concat(group.key === 'overview'
+          ? [{ label: 'Chat', roles: SCREEN_ROLES.chat }]
+          : [])
+      }));
+      const accessRoles = Array.from(new Set(Object.values(SCREEN_ROLES).flat())).sort();
+
+      return (
+        <ProtectedRoute requiredRoles={SCREEN_ROLES['screen-access']}>
+          <ScreenAccessManagement groups={screenAccessGroups} roles={accessRoles} />
         </ProtectedRoute>
       );
     }

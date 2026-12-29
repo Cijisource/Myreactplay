@@ -12,6 +12,7 @@ interface OccupancyData {
   beds: number;
   isOccupied: boolean;
   hasTemporaryGuest?: boolean;
+  tenantId?: number;
   tenantName?: string;
   tenantPhone?: string;
   checkInDate?: string;
@@ -1148,7 +1149,19 @@ export default function RoomOccupancy({
                         <div className="room-tenant-info compact-popup-grid">
                           <div className="tenant-section">
                             <h4>Tenant</h4>
-                            <p className="tenant-name">👤 {room.tenantName}</p>
+                            {room.tenantId ? (
+                              <button
+                                type="button"
+                                className="tenant-name tenant-name-link"
+                                onClick={() => window.dispatchEvent(new CustomEvent('app:view-tenant-in-management', {
+                                  detail: { tenantId: room.tenantId }
+                                }))}
+                              >
+                                👤 {room.tenantName}
+                              </button>
+                            ) : (
+                              <p className="tenant-name">👤 {room.tenantName}</p>
+                            )}
                             <p className="tenant-contact">📱 <a href={`tel:${room.tenantPhone}`}>{room.tenantPhone}</a></p>
                             <p className="check-in">📅 {formatDate(room.checkInDate)}</p>
                             <p className="aging-info">⏱️ {calculateOccupancyAging(room.checkInDate)}</p>
