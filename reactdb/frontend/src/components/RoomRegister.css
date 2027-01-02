@@ -343,6 +343,90 @@
   font-variant-numeric: tabular-nums;
 }
 
+.room-register-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.room-register-contact-link {
+  width: 25px;
+  height: 25px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.room-register-contact-link svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.room-register-contact-link.call {
+  color: #2563eb;
+}
+
+.room-register-contact-link.call:hover {
+  background: #eff6ff;
+}
+
+.room-register-contact-link.whatsapp {
+  color: #16a34a;
+}
+
+.room-register-contact-link.whatsapp:hover {
+  background: #f0fdf4;
+}
+
+.room-register-contact-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.room-register-photo-button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.room-register-photo-button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.room-register-photo-stamp,
+.room-register-photo-placeholder {
+  width: 34px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  border-radius: 4px;
+  outline: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 15px;
+  font-weight: 700;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+
+.room-register-no-photo {
+  color: #94a3b8;
+}
+
 .room-register-error,
 .room-register-empty {
   margin: 0;
