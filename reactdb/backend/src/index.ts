@@ -2932,7 +2932,7 @@ app.get('/api/chat/media/:mediaId', verifyToken, async (req: Request, res: Respo
 // Room Occupancy Endpoint
 
 // Get occupancy records with explicit room-tenant linking (via FK_Occupancy_Tenant)
-app.get('/api/occupancy/links', verifyToken, requireRole(['admin', 'manager', 'accountant', 'property_manager']), async (req: Request, res: Response) => {
+app.get('/api/occupancy/links', verifyToken, requireRole(['admin', 'manager', 'accountant', 'property_manager', 'utilities_manager']), async (req: Request, res: Response) => {
   try {
     const pool = getPool();
     const result = await pool.request().query(`
