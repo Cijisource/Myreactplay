@@ -634,7 +634,7 @@ export default function TenantManagement({
     };
   }, [allUniqueTenants]);
 
-  const canAccessOccupancyHistory = hasAnyRole(['admin', 'accountant']);
+  const canAccessOccupancyHistory = hasAnyRole(['admin', 'accountant', 'utilities_manager']);
   const renderTabs = () => (
     <div className="tenant-management-tabs" role="tablist" aria-label="Tenant management views">
       <button

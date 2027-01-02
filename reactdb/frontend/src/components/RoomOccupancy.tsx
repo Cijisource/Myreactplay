@@ -136,7 +136,7 @@ export default function RoomOccupancy({
   const { hasAnyRole } = useAuth();
   const canAccessOccupancy = hasAnyRole(['admin', 'manager', 'property_manager', 'utilities_manager']);
   const canAccessAnalysis = hasAnyRole(['admin', 'property_manager']);
-  const canCreateTenants = hasAnyRole(['admin', 'manager', 'property_manager', 'accountant']);
+  const canCreateTenants = hasAnyRole(['admin', 'manager', 'property_manager', 'accountant', 'utilities_manager']);
   const [activeTab, setActiveTab] = useState<'occupancy' | 'analysis'>(mode === 'analysis' ? 'analysis' : 'occupancy');
   const isAnalysisMode = activeTab === 'analysis';
 
